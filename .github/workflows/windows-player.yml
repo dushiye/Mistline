@@ -1,0 +1,71 @@
+name: Windows release check
+on:
+  workflow_dispatch:
+    inputs:
+      duel:
+        description: Also run the full automated two-car race test
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  play:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Verify and unpack the public Windows x64 player
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.0.0/Mistline-1.0.0-Windows-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne '034b3b02941c741110a5f73e986cdb4ebb11c95c1ac5a7409bab60f1891d1ffa') { throw 'Unexpected Windows SHA-256' }
+          Expand-Archive -LiteralPath game.zip -DestinationPath .
+          foreach ($file in 'Mistline.exe', 'UnityPlayer.dll', 'Mistline_Data/Managed/Assembly-CSharp.dll', 'Mistline_Data/StreamingAssets/Credits.txt', 'START-HERE.txt') {
+            if (!(Test-Path "Mistline/$file")) { throw "Missing $file" }
+          }
+
+      - name: Run Unity on Direct3D 11 WARP and check rendered frames
+        shell: pwsh
+        env:
+          DUEL: ${{ inputs.duel }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Drawing
+          function Test-Player([string]$folder, [string]$mode) {
+            $out = Join-Path $pwd $folder
+            New-Item -ItemType Directory -Path $out | Out-Null
+            $argsText = "-force-d3d11 -force-driver-type-warp -screen-fullscreen 0 -screen-width 768 -screen-height 432 -mistlineWidth 768 -logFile `"$out\player.log`" -mistlineCheck `"$out`" $mode"
+            $game = Start-Process -FilePath "$pwd\Mistline\Mistline.exe" -ArgumentList $argsText -PassThru
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            while (!$game.WaitForExit(30000)) {
+              if (Test-Path "$out/player.log") { Get-Content "$out/player.log" -Tail 3 }
+              if ($timer.Elapsed.TotalMinutes -gt 18) { $game.Kill(); throw "Timed out during $folder" }
+            }
+            if (Test-Path "$out/player.log") { Get-Content "$out/player.log" | Select-String 'Renderer:|Direct3D|MIST_TEST|Exception|[Ee]rror' }
+            if ($game.ExitCode -ne 0) { Get-Content "$out/player.log" -Tail 35; throw "Exit code $($game.ExitCode)" }
+            if ((Get-Content "$out/report.txt" -Tail 1) -ne 'PASS') { throw "$folder did not pass" }
+            $shots = @(Get-ChildItem "$out/*.png")
+            if ($shots.Count -lt 2) { throw 'No camera pair captured' }
+            foreach ($shot in $shots) {
+              $frame = [Drawing.Bitmap]::new($shot.FullName)
+              try {
+                $colors = [Collections.Generic.HashSet[int]]::new()
+                $pink = 0
+                for ($x=0; $x -lt $frame.Width; $x+=13) {
+                  for ($y=0; $y -lt $frame.Height; $y+=13) {
+                    $p = $frame.GetPixel($x,$y)
+                    $null = $colors.Add($p.ToArgb())
+                    if ($p.R -gt 225 -and $p.B -gt 225 -and $p.G -lt 30) { $pink++ }
+                  }
+                }
+                Write-Host "$($shot.Name) $($frame.Width)x$($frame.Height), $($colors.Count) distinct sampled colors, $pink magenta samples"
+                if ($colors.Count -lt 100 -or $pink -gt 15) { throw 'Unexpected empty image or shader fallback' }
+              } finally { $frame.Dispose() }
+            }
+          }
+          Test-Player 'views' '-mistlineScout 633:vista,2090:seat'
+          if ($env:DUEL -eq 'true') { Test-Player 'duel' '-mistlineDuel 1' }
+
