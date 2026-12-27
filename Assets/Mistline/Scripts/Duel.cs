@@ -98,7 +98,7 @@ namespace Mistline
         internal double RaceClock => clock;
         internal bool SameStage(Stage value) => ReferenceEquals(stage,value);
 
-        internal void Grid(double side, float wetness)
+        internal void Grid(double side, float wetness, double start = 0, bool knockout = false)
         {
             // Keep the UI's handle, but never open or append to the timed-run book.
             var book = Book;
@@ -107,6 +107,9 @@ namespace Mistline
             demoUsed = true;
             Ranked = false;
             pairMotion = 0;
+            CliffEliminates = knockout;
+            station = start;
+            Road = stage.At((float)station);
             lateral = side;
             weather = wetness;
             Pose();
@@ -144,7 +147,7 @@ namespace Mistline
         }
 
         /// <summary>All pace differences act through steering, accelerator and brake.</summary>
-        internal sealed class RacePilot
+        internal sealed partial class RacePilot
         {
             int level, preferredSide, side;
             double lane, stuck, backing, gearHold;
@@ -212,9 +215,21 @@ namespace Mistline
             {
                 double speed=Max(me.u,0);
                 double target=Line(me,other,speed,out double limit);
-                lane+=Clip((target-lane)*3.8,-4.1,4.1)*H;
                 double gap=other.station-me.station;
                 double obstacle=other.Finished||other.Falling?0:Smooth((12-Abs(other.u))/8)*Smooth((36-Abs(gap))/16);
+                bool nearby=!other.Finished && !other.Falling && gap> -4 && gap<6.6;
+                double pace=level==0?.760:level==1?.880:.986;
+                double sector=.026*Sin(me.station*.0074+.63)+.009*Sin(me.station*.0197);
+                pace*=1+preferredSide*sector;
+                return Control(me,wetness,target,limit,obstacle,gap,nearby,pace,level==0?.72:level==1?.87:1);
+            }
+
+            // Two-car and field racing share steering, transmission and braking physics.
+            Pedals Control(Drive me,double wetness,double target,double limit,double obstacle,
+                double gap,bool nearby,double pace,double maxGas,double braking=7.35)
+            {
+                double speed=Max(me.u,0);
+                lane+=Clip((target-lane)*3.8,-4.1,4.1)*H;
                 double look=(6.5+speed*.38)*(1-.39*obstacle);
                 var ahead=me.stage.At((float)(me.station+1.6+speed*.12));
                 double k=ahead.curvature/Max(.72,1-ahead.curvature*lane);
@@ -227,7 +242,6 @@ namespace Mistline
                 // A shunt can leave a car pointing at the wall. Back away using
                 // the actual transmission, then drive out at full steering lock.
                 gearHold=Max(0,gearHold-H);
-                bool nearby=!other.Finished && !other.Falling && gap> -4 && gap<6.6;
                 bool pinned=Abs(me.u)<1.65 && (Abs(me.yaw)>.65 || Abs(me.lateral)>2.45 || nearby);
                 stuck=pinned?stuck+H:0;
                 if (backing<=0 && gearHold<=0 && stuck>.8)
@@ -253,11 +267,6 @@ namespace Mistline
                 if (Abs(me.yaw)>1.03)
                     return new Pedals(speed<4?.60:0,speed>5?.86:0,-Sign(me.yaw));
 
-                // A fixed course profile gives each pilot different strong
-                // sectors. Relative race position never changes tyre grip or power.
-                double pace=level==0?.760:level==1?.880:.986;
-                double sector=.026*Sin(me.station*.0074+.63)+.009*Sin(me.station*.0197);
-                pace*=1+preferredSide*sector;
                 double mu=me.stage.IsBayan?me.stage.Grip((float)wetness):1.15-.36*wetness;
                 double sq=44*44;
                 RoadPoint[] points=me.stage.Points;
@@ -269,12 +278,12 @@ namespace Mistline
                     if (Abs(curve)<.0005) continue;
                     double radius=Max(10,1/Abs(curve)-Sign(curve)*lane);
                     double d=Max(0,points[i].s-me.station-2.5);
-                    sq=Min(sq,mu*(6.68*radius+7.35*d));
+                    sq=Min(sq,mu*(6.68*radius+braking*d));
                 }
                 double desired=Min(limit,Sqrt(sq)*pace);
                 if (Abs(me.yaw)>.42) desired=Min(desired,9);
                 double accel=(desired-speed)*2.4+me.Road.forward.y*9.81+.00046*speed*speed+.16;
-                double gas=Min(level==0?.72:level==1?.87:1,Sat(accel/Max(.1,Min(7.9,176/Max(1,speed)))));
+                double gas=Min(maxGas,Sat(accel/Max(.1,Min(7.9,176/Max(1,speed)))));
                 return new Pedals(gas,Sat(-accel/(9.5*mu)),steer);
             }
         }

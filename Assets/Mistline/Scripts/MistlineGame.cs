@@ -78,7 +78,7 @@ namespace Mistline
         int latestHit;
         public bool Stats=>showStats;
         public float SinceGo=>Time.unscaledTime-raceSince;
-        public bool UsePointer => KeysShown || Phase==GamePhase.Start || Phase==GamePhase.Finish || Phase==GamePhase.Pause||Phase==GamePhase.DuelEntry;
+        public bool UsePointer => KeysShown || Phase==GamePhase.Start || Phase==GamePhase.Finish || Phase==GamePhase.Pause||RaceEntry;
         public static string Cli(string flag)
         {
             string[] args=Environment.GetCommandLineArgs();
@@ -269,7 +269,8 @@ namespace Mistline
             KeysShown=false;HideHud=false;throttle=0;latestHit=LastGate=0;
             finishSeconds=0;lastRescue=lastRock=0;wasFalling=false;
             Car.Restart(Book());wake.Clear();ghost.Hide();Rig.Cut();
-            if(Versus)ResetDuel();
+            if(Eight)ResetField();
+            else if(Versus)ResetDuel();
             if(auto)Car.Disqualify();
             if(InPractice){Car.Practice(practiceStart);LastGate=Car.PassedGates;}
             Message="";SplitEnd=0;raceSince=-100f;
@@ -294,13 +295,13 @@ namespace Mistline
         public void CycleWeather()
         {
             if(Phase==GamePhase.Finish||IsPlayback)return;
-            if(Versus&&Phase!=GamePhase.DuelEntry&&Phase!=GamePhase.Countdown)
+            if(Versus&&!RaceEntry&&Phase!=GamePhase.Countdown)
             {
-                Notify("双车对决开始后天气锁定");return;
+                Notify(Eight?"八车赛开始后天气锁定":"双车对决开始后天气锁定");return;
             }
             Weather.Cycle();
             mountain.SetWeather(Weather.Wet,Weather.Rain);
-            if(Versus){Car.Restart(Book());ResetDuel();return;}
+            if(Versus){Car.Restart(Book());if(Eight)ResetField();else ResetDuel();return;}
             if(Phase==GamePhase.Start||Phase==GamePhase.Lookout||Phase==GamePhase.Countdown)
             {
                 Car.Restart(Book());
@@ -345,6 +346,7 @@ namespace Mistline
         public void SwitchFilm()
         {
             if(Phase==GamePhase.Start)Begin(true);
+            else if(Phase==GamePhase.FieldEntry)BeginField(true);
             else if(Phase==GamePhase.DuelEntry)BeginDuel(true);
             if(!IsPlayback&&(!DriverAid||(Phase!=GamePhase.Drive&&Phase!=GamePhase.Countdown)))return;
             Cinema=!Cinema;HideHud=Cinema;Rig.Cut();Message="";
@@ -445,6 +447,16 @@ namespace Mistline
             if(Down(KeyCode.Q))SetQuality(Quality+1);
             if(Down(KeyCode.N))CycleWeather();
             if(!Versus&&Down(KeyCode.G)){GhostEnabled=!GhostEnabled;Notify(GhostEnabled?"最佳影车开启":"最佳影车关闭");}
+            if(Phase==GamePhase.FieldEntry)
+            {
+                if(cancel||Down(KeyCode.B)||Down(KeyCode.Alpha8)||Down(KeyCode.Keypad8)){Home();return;}
+                if(Enter||Down(KeyCode.JoystickButton0))BeginField(false);
+                else if(Down(KeyCode.T))BeginField(true);
+                else if(Down(KeyCode.F))SwitchFilm();
+                else if(Down(KeyCode.LeftArrow)||Down(KeyCode.A))SelectFieldGrid(-1);
+                else if(Down(KeyCode.RightArrow)||Down(KeyCode.D))SelectFieldGrid(1);
+                return;
+            }
             if(Phase==GamePhase.DuelEntry)
             {
                 if(cancel||Down(KeyCode.B)||Down(KeyCode.X)){Home();return;}
@@ -470,6 +482,7 @@ namespace Mistline
                 if(Down(KeyCode.LeftArrow)||Down(KeyCode.RightArrow)||Down(KeyCode.A)||Down(KeyCode.D)||Down(KeyCode.JoystickButton4)||Down(KeyCode.JoystickButton5))ChangeStage();
                 else if(Enter||Down(KeyCode.JoystickButton0))Begin(false);
                 else if(Down(KeyCode.X))ChooseDuel();
+                else if(Down(KeyCode.Alpha8)||Down(KeyCode.Keypad8)||Down(KeyCode.JoystickButton6))ChooseField();
                 else if(Down(KeyCode.Tab)){Explore();return;}
                 else if(Down(KeyCode.T))Begin(true);
                 else if(Down(KeyCode.F))SwitchFilm();
@@ -482,19 +495,23 @@ namespace Mistline
             {
                 if(cancel||Enter)Resume();
                 else if(Down(KeyCode.B))Home();
-                else if(Versus&&Down(KeyCode.X))ChooseDuel();
+                else if(Eight&&(Down(KeyCode.Alpha8)||Down(KeyCode.Keypad8)))ChooseField();
+                else if(!Eight&&Versus&&Down(KeyCode.X))ChooseDuel();
                 else if(Down(KeyCode.Backspace))RestartLine();
                 return;
             }
             if(Phase==GamePhase.Finish)
             {
-                if(Enter||Down(KeyCode.Backspace)){if(Versus)BeginDuel(false);else if(InPractice)RestartLine();else Begin(false);}
+                if(Enter||Down(KeyCode.Backspace)){if(Eight)BeginField(false);else if(Versus)BeginDuel(false);else if(InPractice)RestartLine();else Begin(false);}
                 else if(Down(KeyCode.B)||cancel)Home();
-                else if(Versus&&Down(KeyCode.X))ChooseDuel();
+                else if(Eight&&(Down(KeyCode.Alpha8)||Down(KeyCode.Keypad8)))ChooseField();
+                else if(!Eight&&Versus&&Down(KeyCode.X))ChooseDuel();
                 else if(!Versus&&Down(KeyCode.Y))Playback(true);
-                else if(Down(KeyCode.T)){if(Versus)BeginDuel(true);else Begin(true);}
+                else if(Down(KeyCode.T)){if(Eight)BeginField(true);else if(Versus)BeginDuel(true);else Begin(true);}
                 return;
             }
+            if(Eight&&Field.Out)return;
+            if(Eight&&Down(KeyCode.Tab))ToggleStandings();
             if(cancel||Enter){Pause();return;}
             if(Down(KeyCode.F))SwitchFilm();
             if(Down(KeyCode.I))
@@ -518,10 +535,17 @@ namespace Mistline
                 return;
             }
             if(Down(KeyCode.T))SwitchDemo();
-            if(Phase==GamePhase.Drive && Down(KeyCode.R))
+            if(Down(KeyCode.R))RequestRecovery();
+        }
+        internal void RequestRecovery()
+        {
+            if(Phase!=GamePhase.Drive)return;
+            if(Eight)
             {
-                Car.Recover();wake.Clear();Rig.Cut();Notify(Versus?"已回正":"已回正   +3.00 s");
+                if(!Field.Out)Notify("八车赛不提供救援");
+                return;
             }
+            Car.Recover();wake.Clear();Rig.Cut();Notify(Versus?"已回正":"已回正   +3.00 s");
         }
         void Update()
         {
@@ -578,7 +602,12 @@ namespace Mistline
                         if(TestCliffExit){throttle=1;stop=0;steer=1;Car.KeyboardSteering=true;}
                         hand=false;
                     }
-                    if(Versus)Match.Step(IsTesting?TestDt:dt,throttle,stop,steer,hand,Weather.Wet,DriverAid);
+                    if(Eight)
+                    {
+                        Field.Step(IsTesting?TestDt:dt,throttle,stop,steer,hand,DriverAid);
+                        if(Field.ShowResults)break;
+                    }
+                    else if(Versus)Match.Step(IsTesting?TestDt:dt,throttle,stop,steer,hand,Weather.Wet,DriverAid);
                     else Car.Step(IsTesting?TestDt:dt,throttle,stop,steer,hand,Weather.Wet,DriverAid);
                 }
                 throttle=Car.AppliedThrottle;
@@ -593,6 +622,7 @@ namespace Mistline
                     if(!wasFalling)
                     {
                         Rig.Cut();lastRock=0;Message="";
+                        if(Eight){HideHud=Cinema=false;FullStandings=false;}
                         wake.GravelBurst(Car.Position,Car.Road.up,Weather.Wet,.43f);
                     }
                     if(Car.RockImpacts!=lastRock)
@@ -612,15 +642,19 @@ namespace Mistline
                     latestHit=Car.Hits;
                     if(!Cinema)Notify((Bayan?"擦碰路缘":"擦碰护栏")+(Versus?"":"   +"+Car.Penalty.ToString("0.00")+" s  累计"));
                 }
-                if(Versus&&Match.Contacts>pairTouches)
+                int touches=Eight?Field.Contacts:Versus?Match.Contacts:0;
+                if(touches>pairTouches)
                 {
-                    pairTouches=Match.Contacts;
+                    pairTouches=touches;
                     motor.Cue("impact");
                 }
-                if(Car.Finished){Phase=GamePhase.Finish;motor.Cue("finish");}
+                if(Eight)NotifyFieldExit();
+                if(Eight&&Field.ShowResults)CloseField();
+                else if(Car.Finished){Phase=GamePhase.Finish;motor.Cue("finish");}
             }
             else if(Phase==GamePhase.Playback)PlaybackTick(dt);
             else throttle=0;
+            if(Phase==GamePhase.Finish&&Eight)SimulateRemainingField();
             Present(dt);
         }
         internal bool TestCliffExit { get; set; }
@@ -680,13 +714,17 @@ namespace Mistline
             float steer=playback?PlaySample.steerDegrees:Car.SteerDegrees;
             bool frozen=Phase==GamePhase.Pause||Phase==GamePhase.Photo;
             bool rolling=Phase==GamePhase.Drive||Phase==GamePhase.Playback;
-            if(Phase==GamePhase.Start||Phase==GamePhase.DuelEntry){brake=.19f;speed=0;}
+            if(Phase==GamePhase.Start||RaceEntry){brake=.19f;speed=0;}
             bool runoff=Phase==GamePhase.Finish||Phase==GamePhase.Photo&&photoFrom==GamePhase.Finish;
             if(runoff)
             {
                 if(!frozen)finishSeconds+=dt;
-                Coast(Car,finishSeconds,false,out road,out position,out rotation,out speed,out brake,out steer);
-                rolling=!frozen;
+                if(Eight&&Field.Out){speed=0;rolling=false;}
+                else
+                {
+                    Coast(Car,finishSeconds,false,out road,out position,out rotation,out speed,out brake,out steer);
+                    rolling=!frozen;
+                }
             }
             bool landscape=Phase==GamePhase.Lookout||(Phase==GamePhase.Photo&&photoFrom==GamePhase.Lookout);
             var site=CurrentSite;
@@ -718,7 +756,9 @@ namespace Mistline
             else if(Phase==GamePhase.Lookout)Lookouts.Frame(Rig,road,site.view,Touring?Mathf.Sin(TourTime*.294f):0f);
             else if(Phase==GamePhase.Start)Rig.Menu(model,Clock);
             else if(Phase==GamePhase.DuelEntry)GridCamera();
+            else if(Phase==GamePhase.FieldEntry)FieldCamera();
             else if(Phase==GamePhase.Photo)Rig.Photo(model,road,dt,IsTesting);
+            else if(Phase==GamePhase.Finish&&Eight&&Field.Out)ExitCamera();
             else if(Phase==GamePhase.Finish)
             {
                 var target=position+Vector3.up*.73f;
@@ -730,7 +770,7 @@ namespace Mistline
             else if((Cinema||IsTesting&&TestLens>=4)&&rolling&&(!Held(KeyCode.V)||IsTesting))
             {
                 if(Bayan)BayanCinema(position,road,speed);
-                else if(Versus&&TestLens<4)FilmDuel(position,road,speed);
+                else if(Versus&&!Eight&&TestLens<4)FilmDuel(position,road,speed);
                 else DrivingCinema.Present(Rig,Route,road,position,TestLens>=4?TestLens:DrivingCinema.At(road.s),speed);
             }
             else if(Phase!=GamePhase.Pause)
@@ -754,7 +794,7 @@ namespace Mistline
             PresentOther(frozen,rolling,dt,rain);
             motor.Cabin(Rig.Inside,Weather.Rain,phase,frozen,dt);
             if(playback)motor.Replay(PlaySample,ReplayGear,throttle,rain,frozen,dt);
-            else motor.Tick(Car,throttle,rain,frozen,dt);
+            else motor.Tick(Car,throttle,rain,frozen||Eight&&Field.Out&&runoff,dt);
         }
         bool phasePreview=>IsTesting&&!string.IsNullOrEmpty(TestView);
         void OnApplicationFocus(bool focus)

@@ -71,6 +71,7 @@ namespace Mistline
             new V3(.71f,.734f,-1.09f),new V3(-.71f,.734f,-1.09f)
         };
         BodyFlight tumble;
+        internal bool FallOver { get; private set; }
         public bool Falling=>tumble!=null;
         public float FallTime=>Falling?(float)tumble.time:0f;
         public int RockImpacts {get;private set;}
@@ -80,6 +81,7 @@ namespace Mistline
         internal V3 FallUp=>Falling?tumble.up:default;
         void LeaveRoad()
         {
+            FallOver=false;
             Pose();
             RockImpacts=0;
             float c=(float)Cos(yaw),s=(float)Sin(yaw);
@@ -111,6 +113,7 @@ namespace Mistline
         }
         void AdvanceFall()
         {
+            if (FallOver) return;
             var b=tumble;
             clock+=H;
             b.time+=H;b.sinceImpact+=H;
@@ -147,7 +150,11 @@ namespace Mistline
             }
             PublishFall();
             if(b.time>=4.35 || b.centre.y<Road.pos.y-87 || (b.centre-Road.pos).magnitude>133 ||
-               b.time>2.7 && b.velocity.magnitude<1.25f)Recover();
+               b.time>2.7 && b.velocity.magnitude<1.25f)
+            {
+                if (CliffEliminates) FallOver=true;
+                else Recover();
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Mistline
 {
-    public sealed class MistlineHUD
+    public sealed partial class MistlineHUD
     {
         readonly MistlineGame game;
         readonly Font chinese, sport, compact;
@@ -142,8 +142,9 @@ namespace Mistline
                     {
                         case GamePhase.Start:Start();break;
                         case GamePhase.DuelEntry:DuelEntry();break;
+                        case GamePhase.FieldEntry:FieldEntry();break;
                         case GamePhase.Pause:Paused();break;
-                        case GamePhase.Finish:Finish();break;
+                        case GamePhase.Finish:if(game.Eight)Classify();else Finish();break;
                         case GamePhase.Photo:if(!game.HideHud)Photo();break;
                         case GamePhase.Lookout:if(!game.HideHud)Lookout();break;
                         default:
@@ -192,15 +193,18 @@ namespace Mistline
             float row=start+186;
             Glyph(margin+2,row,530,32,game.Bayan?"10.031 KM      /      +243 M      /      9 HAIRPINS":"5.903 KM      /      +264 M      /      9 HAIRPINS",22,Orange,Label);
             Glyph(margin+2,row+39,566,36,game.Bayan?"高山砂石路     /     右侧临崖  4.6 km":"山林公路     /     水库与连续折返",20,Fog,UI,L,true);
-            float y=start+294;
+            float y=start+279;
             Item(margin,y,310,"ENTER","单人计时",()=>game.Begin(false),true);
-            Item(margin,y+62,310,"X","双车对决",()=>game.ChooseDuel());
-            Item(margin,y+124,310,"F","电影跟拍",game.SwitchFilm);
-            Badge(margin+329,y+138,29,"T");
-            Glyph(margin+369,y+124,150,54,"自动试跑",18,White,UI,L,true);
-            if(Click(new Rect(margin+323,y+124,151,54)))game.Begin(true);
-            Item(margin,y+186,310,"TAB","沿途观景  /  路段练习",()=>game.Explore());
-            Item(margin,y+248,310,"N","天气     "+game.Weather.Label,game.CycleWeather);
+            Item(margin,y+57,310,"X","双车对决",()=>game.ChooseDuel());
+            Item(margin,y+114,310,"8","八车竞速",game.ChooseField);
+            RectFill(margin+329,y+128,3,26,Orange);
+            Glyph(margin+344,y+114,250,54,"7 位对手",17,Orange,UI,L,true);
+            Item(margin,y+171,310,"F","电影跟拍",game.SwitchFilm);
+            Badge(margin+329,y+185,29,"T");
+            Glyph(margin+369,y+171,150,54,"自动试跑",18,White,UI,L,true);
+            if(Click(new Rect(margin+323,y+171,151,54)))game.Begin(true);
+            Item(margin,y+228,310,"TAB","沿途观景  /  路段练习",()=>game.Explore());
+            Item(margin,y+285,310,"N","天气     "+game.Weather.Label,game.CycleWeather);
             if(game.Car.Book.HasLast||game.Car.Book.HasBest)
             {
                 var saved=game.Car.Book;
@@ -279,7 +283,8 @@ namespace Mistline
             Item(x,y+282,330,"P","摄影模式",game.Photo);
             Item(x,y+344,330,"F1","操作说明",game.Help);
             Item(x,y+406,330,"B","返回主菜单",game.Home);
-            if(game.Versus)Item(x,y+468,330,"X","调整对手难度",()=>game.ChooseDuel());
+            if(game.Eight)Item(x,y+468,330,"8","查看发车阵容",game.ChooseField);
+            else if(game.Versus)Item(x,y+468,330,"X","调整对手难度",()=>game.ChooseDuel());
             Glyph(x,h-83,600,40,"Q    画质 "+Conditions.QualityTitle[game.Quality]+"        M    声音"+(game.SoundOff?"关":"开")+(game.Versus||game.IsPlayback?"":"        N    天气"),17,Fog);
         }
         void Count()
@@ -294,7 +299,7 @@ namespace Mistline
         {
             var car=game.Car;
             float dist=game.DisplayDistance,speed=game.DisplaySpeed;
-            float timer=game.IsPlayback?game.PlaybackTime:game.Versus?MistlineGame.RawTime(car):car.Elapsed;
+            float timer=game.IsPlayback?game.PlaybackTime:game.Eight?(float)game.Field.Player.Time:game.Versus?MistlineGame.RawTime(car):car.Elapsed;
             int passed=game.IsPlayback?0:car.PassedGates;
             if(game.IsPlayback)foreach(float s in game.Route.Gates)if(dist>=s)passed++;
             float x=55,y=38;
@@ -307,7 +312,8 @@ namespace Mistline
             RectFill(x,y+90,231*Mathf.Clamp01(dist/game.Route.Length),4,Orange);
             Glyph(x,y+101,131,30,"CP   "+passed.ToString("00")+" / "+game.Route.Gates.Length,19,White,Label,L,true);
             Glyph(x+115,y+101,116,30,Mathf.Max(0f,(game.Route.Length-dist)*.001f).ToString("0.00")+" KM",19,White,Label,R,true);
-            if(game.Versus)
+            if(game.Eight)FieldTower();
+            else if(game.Versus)
             {
                 RectFill(w,0,-482,226,A(Ink,.77f),corner);
                 RectFill(w-353,y-8,315,game.DriverAid?116:80,A(Ink,.47f));
@@ -342,7 +348,7 @@ namespace Mistline
                 if(!game.IsPlayback)
                 {
                     RectFill(w*.5f-150,h-115,300,49,A(Ink,.84f));
-                    Glyph(w*.5f-150,h-115,300,49,"驶出赛道     R  立即救援",21,Orange,UI,C,true);
+                    Glyph(w*.5f-150,h-115,300,49,game.Eight?"坠崖退赛    /    DNF":"驶出赛道     R  立即救援",21,Orange,UI,C,true);
                 }
                 return;
             }
@@ -367,10 +373,6 @@ namespace Mistline
         {
             if(!paint)return;
             var rear=game.Lens.RearFeed;
-            float lead=game.RivalGap;
-            float side=Vector3.Dot(game.RivalPose-game.Car.Position,game.Car.Road.right);
-            bool close=lead<6.8f&&lead> -4.45f&&Mathf.Abs(side)>1.37f&&Mathf.Abs(side)<6.2f;
-            var warning=Mathf.Abs(side)<2.69f?Flame:Orange;
             if(rear)
             {
                 float x=w-383,y=h-174;
@@ -379,11 +381,24 @@ namespace Mistline
                 GUI.DrawTextureWithTexCoords(new Rect(x,y,330,110),rear,new Rect(1,0,-1,1),false);
                 RectFill(x,y+82,90,28,A(Ink,.63f));
                 Glyph(x+10,y+82,80,26,"REAR",16,White,Label);
-                if(close)
-                    RectFill(side<0?x-7:x+331,y,6,110,warning);
             }
-            if(!close)return;
-            // Mirror blind spot. Point outwards on the side occupied by GT-12.
+            if(game.Eight)
+            {
+                for(int k=1;k<FieldRace.Count;k++)
+                {
+                    var e=game.Field.At(k);
+                    if(e.Active)BlindSpot(e.Car,e.Car.Position);
+                }
+            }
+            else BlindSpot(game.Match.Rival,game.RivalPose);
+        }
+        void BlindSpot(Drive other,Vector3 position)
+        {
+            float lead=game.Car.Distance-other.Distance;
+            float side=Vector3.Dot(position-game.Car.Position,game.Car.Road.right);
+            if(lead>=6.8f||lead<= -4.45f||Mathf.Abs(side)<=1.37f||Mathf.Abs(side)>=6.2f)return;
+            var warning=Mathf.Abs(side)<2.69f?Flame:Orange;
+            if(game.Lens.RearFeed)RectFill(side<0?w-390:w-52,h-174,6,110,warning);
             float sign=Mathf.Sign(side);
             var point=new Vector2(side<0?37:w-37,h*.564f+Mathf.Clamp(lead*7,-30,47));
             RectFill(side<0?0:w,point.y-56,sign<0?126:-126,112,A(Ink,.48f),fade);
@@ -457,7 +472,7 @@ namespace Mistline
                 for(int i=-5;i<=46;i++)
                 {
                     float t=distance+i*4.6f;
-                    var a=game.Route.At(Mathf.Clamp(t,0,game.Route.Length)).pos-centre;
+                    var a=game.Route.At(Mathf.Clamp(t,game.Eight?game.Route.FirstStation:0,game.Route.Length)).pos-centre;
                     Vector2 xy=at+new Vector2(Vector3.Dot(a,q.right),-Vector3.Dot(a,q.forward))*1.196f;
                     if(i>-5)
                     {
@@ -481,7 +496,22 @@ namespace Mistline
                 Vector2 pt=at+new Vector2(Vector3.Dot(diff,q.right),-Vector3.Dot(diff,q.forward))*1.196f;
                 Segment(pt+new Vector2(-7,-6),pt+new Vector2(7,6),7,Orange);
             }
-            if(game.Versus&&game.RivalGap<24&&game.RivalGap>-194)
+            if(game.Eight)
+            {
+                for(int i=1;i<FieldRace.Count;i++)
+                {
+                    var e=game.Field.At(i);
+                    float gap=e.Metres-distance;
+                    if(!e.Active||gap< -24||gap>194)continue;
+                    Vector3 diff=e.Car.Position-centre;
+                    var p=at+new Vector2(Vector3.Dot(diff,q.right),-Vector3.Dot(diff,q.forward))*1.196f;
+                    if(gap<28)p.x+=Mathf.Sign(e.Car.Lateral-offset)*10;
+                    if(p.x<=10||p.x>=340||p.y>=h-58)continue;
+                    Segment(p-Vector2.up*1.4f,p+Vector2.up*1.4f,14,Shadow);
+                    Segment(p-Vector2.up*1.2f,p+Vector2.up*1.2f,10,game.TeamColour(e.Number));
+                }
+            }
+            else if(game.Versus&&game.RivalGap<24&&game.RivalGap>-194)
             {
                 Vector3 diff=game.Match.Rival.Position-centre;
                 var p=at+new Vector2(Vector3.Dot(diff,q.right),-Vector3.Dot(diff,q.forward))*1.196f;
@@ -553,7 +583,7 @@ namespace Mistline
             float x=w*.5f-504,y=h*.5f-340;
             Glyph(x,y,765,93,"DRIVER   GUIDE",74,White,Figure);
             Glyph(x+1,y+100,760,46,"驾驶说明    /    "+game.CourseName+"         主菜单 ← → 切换赛道",26,Orange);
-            string[,] left={{"W   /   ↑","加速"},{"S   /   ↓","制动，停稳后按住倒车"},{"A   D","左转与右转"},{"SPACE","手刹"},{"C   I   V","切换视角、座舱、按住回头"},{"R","回到赛道，计时赛罚 3 秒"},{"BACKSPACE","重新起跑"}};
+            string[,] left={{"W   /   ↑","加速"},{"S   /   ↓","制动，停稳后按住倒车"},{"A   D","左转与右转"},{"SPACE","手刹"},{"C   I   V","切换视角、座舱、按住回头"},{"R","救援，八车赛不可用"},{"BACKSPACE","重新起跑"}};
             string[,] right={{"T","自动试跑或接管"},{"N","切换天气"},{"P   /   K","摄影模式与无界面截图"},{"Q   /   M","切换画质与声音"},{"G   /   H","最佳影车与界面开关"},{"F3","帧率和分辨率"},{"ESC","暂停或返回"}};
             for(int col=0;col<2;col++)for(int k=0;k<7;k++)
             {
@@ -563,8 +593,8 @@ namespace Mistline
                 Glyph(a,b,148,49,list[k,0],22,Orange,Label);
                 Glyph(a+145,b,316,49,list[k,1],19,White);
             }
-            Glyph(x,y+554,1100,34,"X  双车对决      Tab  沿途观景      J  车漆      F  电影跟拍      B  上次回放      Y  最快回放      ←  →  回放跳转",17,Fog);
-            Glyph(x,y+595,1100,32,"双车对决以先冲线为胜。单人计时中，分段练习、途中换天气、自动试跑和接管都不计入个人最佳。",17,Fog);
+            Glyph(x,y+554,1100,34,"8  八车竞速      X  双车对决      Tab  观景或八车排名      J  车漆      F  跟拍      B  上次回放      Y  最快回放      ←  →  跳转",17,Fog);
+            Glyph(x,y+595,1100,32,"八车赛坠崖即退赛，无法救援。双车对决按冲线先后定胜负。练习、途中换天气、自动试跑和接管不计个人最佳。",17,Fog);
             Item(x,y+642,245,"F1","返回",game.Help,true);
         }
         public void Release()

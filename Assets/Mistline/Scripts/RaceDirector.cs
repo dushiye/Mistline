@@ -15,9 +15,9 @@ namespace Mistline
             "紧贴制动极限，发夹弯决定胜负。"
         };
         public static float RawTime(Drive d)=>Mathf.Max(0,d.Elapsed-d.Penalty);
-        public bool Leading => !Versus||(Car.Finished?Match.PlayerWon:Car.Distance>=Match.Rival.Distance);
-        public Vector3 RivalPose=>Versus?opponent.position:Vector3.zero;
-        public float RivalGap => Versus ? Car.Distance-Match.Rival.Distance : 0;
+        public bool Leading => Eight?Field.PlayerRank==1:!Versus||(Car.Finished?Match.PlayerWon:Car.Distance>=Match.Rival.Distance);
+        public Vector3 RivalPose=>Versus&&!Eight?opponent.position:Vector3.zero;
+        public float RivalGap => Versus&&!Eight ? Car.Distance-Match.Rival.Distance : 0;
         Transform opponent;
         RivalVisual otherVisual;
         TyreWake otherWake;
@@ -40,6 +40,7 @@ namespace Mistline
         }
         void HideOpponent()
         {
+            if(Eight)HideField();
             if(otherVisual)
             {
                 otherVisual.Hide();otherWake.Clear();otherSound.Stop();
@@ -53,6 +54,7 @@ namespace Mistline
         }
         public void ChooseDuel(int change=0)
         {
+            if(Eight)HideOpponent();
             DuelLevel=(DuelLevel+PaceLabels.Length+change)%PaceLabels.Length;
             Versus=true;KeysShown=HideHud=DriverAid=Touring=Cinema=false;
             Phase=GamePhase.DuelEntry;practiceStart=-1;TestLens=-1;
@@ -62,6 +64,7 @@ namespace Mistline
         }
         public void BeginDuel(bool assist)
         {
+            if(Eight)HideOpponent();
             Versus=true;
             if(!IsTesting)PlayerPrefs.SetInt("mistline.duel",DuelLevel);
             StartLine(assist,-1);
@@ -85,7 +88,7 @@ namespace Mistline
             float roll=Mathf.Min(30f,start*.711f);
             float cover=roll*(.52f*ramp+.48f*(1f-Mathf.Exp(-seconds*.855f)));
             road=Route.At(Mathf.Min(Route.LastStation-4,d.Distance+cover));
-            float park=Versus?(other?-1.81f:1.81f):d.Lateral*.74f;
+            float park=Eight?Mathf.Clamp(d.Lateral,-2f,2f):Versus?(other?-1.81f:1.81f):d.Lateral*.74f;
             float a=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,14f,cover));
             point=road.Offset(Mathf.Lerp(d.Lateral,park,a),Drive.RideHeight);
             rotation=Quaternion.Slerp(d.Rotation,Quaternion.LookRotation(road.forward,road.up),ramp);
@@ -96,6 +99,7 @@ namespace Mistline
         void PresentOther(bool frozen,bool rolling,float dt,float rain)
         {
             if(!Versus)return;
+            if(Eight){PresentField(frozen,rolling,dt,rain);return;}
             var c=Match.Rival;
             bool end=Phase==GamePhase.Finish || Phase==GamePhase.Photo&&photoFrom==GamePhase.Finish;
             var q=c.Road;var p=c.Position;var rot=c.Rotation;
@@ -131,7 +135,7 @@ namespace Mistline
             int cycle=IsTesting&&TestLens>=4&&TestLens<=12 ? TestLens-4 : (int)(s/119)%7;
             Vector3 subject=position+q.up*.72f;
             float widen=0;
-            if(Versus&&!Match.Rival.Falling)
+            if(Versus&&!Eight&&!Match.Rival.Falling)
             {
                 float gap=Match.Rival.Distance-s;
                 float near=Mathf.InverseLerp(19,4,Mathf.Abs(gap));

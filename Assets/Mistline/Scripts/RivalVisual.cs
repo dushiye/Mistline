@@ -26,10 +26,11 @@ namespace Mistline
         readonly Vector3[] hubs = new Vector3[4];
         GameObject model;
         Material paint, glass;
-        bool reduced;
+        bool reduced, ownsDistant;
+        float detailRange=32f;
         float angle, lastRain = -1f, lastBrake = -1f;
 
-        public void Build(CarVisual hero)
+        public void Build(CarVisual hero,RivalVisual library=null)
         {
             if (model) return;
             if (!hero) throw new ArgumentNullException(nameof(hero));
@@ -63,7 +64,8 @@ namespace Mistline
                     r.shadowCastingMode = i == 1 ? ShadowCastingMode.Off : ShadowCastingMode.TwoSided;
                     r.receiveShadows = i != 1;
                 }
-                BuildDistantMeshes();
+                if(library)Array.Copy(library.distant,distant,distant.Length);
+                else {ownsDistant=true;BuildDistantMeshes();}
             }
             catch
             {
@@ -150,6 +152,19 @@ namespace Mistline
             }
         }
 
+        static readonly int[] segments={63,6,91,79,102,109,125,7,127,111};
+        internal void Team(int number,Color pigment,Color stripe,bool darkDigits)
+        {
+            model.name="Aster GT-"+number;
+            paint.name=number+" • race enamel";
+            glass.name=number+" • glazing";
+            Color c=pigment.linear,s=stripe.linear;
+            paint.SetVector("_Pigment",new Vector4(c.r,c.g,c.b,1));
+            paint.SetVector("_TeamStripe",new Vector4(s.r,s.g,s.b,1));
+            paint.SetVector("_RaceDigits",new Vector4(segments[number/10],segments[number%10],darkDigits?1:0,1));
+        }
+        internal void SetDetailRange(float metres){detailRange=metres;}
+        internal bool Visible=>model&&model.activeSelf;
         internal void Sweep(float angle,float rain,float time)
         {
             if(!reduced)CarVisual.Wiper(paint,angle,rain,time+.642f);
@@ -177,7 +192,7 @@ namespace Mistline
                 Hide();
                 return;
             }
-            Detail(cameraDistance > (reduced ? 27f : 32f));
+            Detail(cameraDistance > detailRange*(reduced?.844f:1f));
             if (!model.activeSelf) model.SetActive(true);
             Vector3 normal = transform.InverseTransformDirection(roadUp).normalized;
             var steer = Quaternion.AngleAxis(Mathf.Clamp(steerDegrees, -42f, 42f), Vector3.up);
@@ -211,7 +226,7 @@ namespace Mistline
             if (model) Destroy(model);
             if (paint) Destroy(paint);
             if (glass) Destroy(glass);
-            foreach (var mesh in distant) if (mesh) Destroy(mesh);
+            if(ownsDistant) foreach (var mesh in distant) if (mesh) Destroy(mesh);
             model = null;
         }
     }

@@ -3,6 +3,8 @@ Shader "Mistline/CarSurface"
     Properties
     {
         _Pigment ("Paint replacement", Vector)=(0,0,0,0)
+        _TeamStripe ("Competition stripe", Vector)=(0,0,0,0)
+        _RaceDigits ("Registration masks", Vector)=(0,0,0,0)
         _CabinMotion ("Wheel and wiper", Vector)=(1,0,1,0)
         _CabinDials ("Cluster", Vector)=(0,1,980,0)
         _Brake ("Brake", Range(0,1)) = 0
@@ -80,6 +82,8 @@ Shader "Mistline/CarSurface"
             }
 
             #if defined(ASTER_RIVAL)
+            float4 _RaceDigits;
+            half4 _TeamStripe;
             float ribbon(float x, float centre, float width, float aa)
             {
                 return saturate(.5 + (.5 * width - abs(x - centre)) / max(aa, .0001));
@@ -110,6 +114,24 @@ Shader "Mistline/CarSurface"
                 return saturate(.5 - min(one,two) / max(aa,.001)) * saturate(2.0 - 3.6*aa);
             }
 
+            // A raked, seven-segment racing stencil. The two masks are uniform per car.
+            float raceFoil(float2 p, float aa)
+            {
+                if(_RaceDigits.w < .5) return twelve(p,aa);
+                p.x -= .119*p.y;
+                int bits = (int)(p.x < 0. ? _RaceDigits.x : _RaceDigits.y);
+                p.x += p.x < 0. ? .296 : -.296;
+                float d=1.;
+                if((bits&1)!=0) d=min(d,foilBox(p-float2(0., .431),float2(.209,.069)));
+                if((bits&64)!=0)d=min(d,foilBox(p,float2(.209,.066)));
+                if((bits&8)!=0) d=min(d,foilBox(p+float2(0., .431),float2(.209,.069)));
+                if((bits&2)!=0) d=min(d,foilBox(p-float2( .165, .219),float2(.067,.206)));
+                if((bits&4)!=0) d=min(d,foilBox(p-float2( .165,-.219),float2(.067,.206)));
+                if((bits&16)!=0)d=min(d,foilBox(p-float2(-.165,-.219),float2(.067,.206)));
+                if((bits&32)!=0)d=min(d,foilBox(p-float2(-.165, .219),float2(.067,.206)));
+                return saturate(.5-d/max(aa,.001))*saturate(2.-3.6*aa);
+            }
+
             half rivalFinish(float3 p, half enamel, half value, inout half3 albedo)
             {
                 float3 aa = max(fwidth(p),float3(.0001,.0001,.0001));
@@ -129,22 +151,28 @@ Shader "Mistline/CarSurface"
                     trim = max(trim,flank*ribbon(edge,.478,.012,edgeAA));
                     float number = 0.;
                     if (side > .77 && abs(p.z) < .48)
-                        number = twelve(float2((p.z+.017)*sign(p.x),p.y-.644)/.257,max(aa.z,aa.y)/.257);
+                        number = raceFoil(float2((p.z+.017)*sign(p.x),p.y-.644)/.257,max(aa.z,aa.y)/.257);
                     else if (p.z < -2.136 && p.x > .5)
-                        number = twelve(float2(p.x-.656,p.y-.566)/.108,max(aa.x,aa.y)/.108);
+                        number = raceFoil(float2(p.x-.656,p.y-.566)/.108,max(aa.x,aa.y)/.108);
                     else if (p.z > 1.84 && p.y > .54)
-                        number = twelve(float2(-p.x,2.01-p.z)/.255,max(aa.x,aa.z)/.255);
+                        number = raceFoil(float2(-p.x,2.01-p.z)/.255,max(aa.x,aa.z)/.255);
                     half3 ink = lerp(half3(.007,.039,.121),half3(.628,.747,.841),silver);
                     ink = lerp(ink,half3(.103,.486,.691),trim);
-                    albedo = lerp(ink,half3(.88,.929,.962),number) * value;
+                    if (_RaceDigits.w > .5)
+                    {
+                        ink = lerp(_Pigment.rgb,_TeamStripe.rgb,silver);
+                        ink = lerp(ink,_TeamStripe.rgb*.61h+.08h,trim);
+                    }
+                    half3 lettering=lerp(half3(.88,.929,.962),half3(.008,.013,.021),_RaceDigits.z);
+                    albedo = lerp(ink,lettering,number) * value;
                 }
+                half registration = 0.0h;
                 if (p.z < -2.265 && abs(p.x-.107) < .052 && abs(p.y-.33) < .046)
                 {
-                    half registration = twelve(float2(p.x-.108,p.y-.33)/.066,max(aa.x,aa.y)/.066);
+                    registration = raceFoil(float2(p.x-.108,p.y-.33)/.066,max(aa.x,aa.y)/.066);
                     albedo = lerp(albedo,half3(.832,.816,.761),registration);
-                    return registration;
                 }
-                return 0;
+                return registration;
             }
             #endif
 

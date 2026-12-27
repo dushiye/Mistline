@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Mistline
 {
-    public enum GamePhase { Loading, Start, Countdown, Drive, Pause, Photo, Finish, Playback, Lookout, DuelEntry }
+    public enum GamePhase { Loading, Start, Countdown, Drive, Pause, Photo, Finish, Playback, Lookout, DuelEntry, FieldEntry }
     public sealed class Conditions
     {
         public static readonly string[] Id = {"rain","mist","dry"};

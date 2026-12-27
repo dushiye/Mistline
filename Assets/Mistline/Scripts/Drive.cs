@@ -39,6 +39,7 @@ namespace Mistline
         double u, v, yaw, rate, ax, roll, pitch, delta;
         double hold, shift, contact, rpm, brake01, slip01, impact01;
         bool reverse, demoUsed;
+        internal bool CliffEliminates { get; private set; }
         float weather;
 
         public RunBook Book { get; private set; }
@@ -89,6 +90,7 @@ namespace Mistline
         public void Restart()
         {
             Ranked = true;
+            CliffEliminates = false;
             demoUsed = false;
             weather = -1f;
             budget = clock = penalty = 0;
@@ -112,6 +114,7 @@ namespace Mistline
         void Place(double distance)
         {
             tumble = null;
+            FallOver = false;
             KeyboardSteering = false;
             station = distance;
             Road = stage.At((float)station);
@@ -128,7 +131,7 @@ namespace Mistline
         /// <summary>Reset behind the car, preserving awarded splits and never skipping a gate.</summary>
         public void Recover()
         {
-            if (Finished) return;
+            if (Finished || CliffEliminates) return;
             penalty += 3;
             Resets++;
             Place(Max(0, station - (Falling ? 9 : 5)));
@@ -330,7 +333,18 @@ namespace Mistline
                 }
             }
             if (!Finished) clock += H;
-            if (station < stage.FirstStation + 5) Recover();
+            if (station < stage.FirstStation + 5)
+            {
+                if (!CliffEliminates) Recover();
+                else
+                {
+                    // The eight-car grid uses the negative part of the survey.
+                    // Stop at its back edge instead of warping through another row.
+                    station = stage.FirstStation + 5;
+                    Road = stage.At((float)station);
+                    u = v = rate = 0;
+                }
+            }
         }
 
         void Collide(bool contactMotion = false)

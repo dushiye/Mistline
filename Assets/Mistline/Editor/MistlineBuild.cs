@@ -78,7 +78,7 @@ namespace Mistline.Editor
         {
             PlayerSettings.companyName="Mistline";
             PlayerSettings.productName="Mistline";
-            PlayerSettings.bundleVersion="1.1.0";
+            PlayerSettings.bundleVersion="1.2.0";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone,"studio.mistline.pass");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);
             PlayerSettings.colorSpace=ColorSpace.Linear;

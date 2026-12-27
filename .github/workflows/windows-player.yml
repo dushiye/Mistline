@@ -17,21 +17,22 @@ permissions: {}
 
 jobs:
   play:
-    name: ${{ matrix.course }} on Windows x64
+    name: ${{ matrix.course }} / ${{ matrix.event }} on Windows x64
     runs-on: windows-latest
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
         course: [Bayanbulak, Wuling]
+        event: [Eight-car, Classic]
     steps:
       - name: Verify and unpack the public Windows x64 player
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.1.0/Mistline-1.1.0-Windows-x64.zip'
+          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-Windows-x64.zip'
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne 'd79f9c019eb2f42b705a15dbd825ddeb680496d55be38e185442c5acb48ba624') { throw 'Unexpected Windows SHA-256' }
+          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne '4d8ca62924c9ac228672b24665c7e7070b4356c94f0dfad094cffe27f13b5001') { throw 'Unexpected Windows SHA-256' }
           Expand-Archive -LiteralPath game.zip -DestinationPath .
           foreach ($file in 'Mistline.exe', 'UnityPlayer.dll', 'Mistline_Data/Managed/Assembly-CSharp.dll', 'Mistline_Data/StreamingAssets/Credits.txt', 'Mistline_Data/data.unity3d', 'MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll', 'Credits.txt', 'START-HERE.txt') {
             if (!(Test-Path "Mistline/$file")) { throw "Missing $file" }
@@ -41,11 +42,36 @@ jobs:
         shell: pwsh
         env:
           COURSE: ${{ matrix.course }}
+          RACE_EVENT: ${{ matrix.event }}
           FULL_BAYAN: ${{ inputs.full_bayan }}
           DUEL: ${{ inputs.duel }}
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.Drawing
+          function Test-Classification([string]$report) {
+            if ($report -notmatch '(?m)^v1\.2\.0 ' -or $report -notmatch 'record isolation, restarts and mode changes passed') {
+              throw 'Missing v1.2.0 eight-car checks'
+            }
+            $heats = if ($env:COURSE -eq 'Bayanbulak') { 2 } else { 1 }
+            $rows = [regex]::Matches($report, '(?m)^P([1-8]) +([0-9]{2}) +grid ([1-8]) +(Finished|Cliff|Stopped) +')
+            if ($rows.Count -ne (8 * $heats)) { throw 'Incomplete classification' }
+            for ($heat = 0; $heat -lt $heats; $heat++) {
+              $cars = @()
+              $slots = @()
+              for ($i = 0; $i -lt 8; $i++) {
+                $row = $rows[8 * $heat + $i].Groups
+                $cars += $row[2].Value
+                $slots += $row[3].Value
+                if ([int]$row[1].Value -ne ($i + 1)) { throw 'Bad position' }
+                if ($heat -eq 1 -and $i -eq 7) {
+                  if ($row[2].Value -ne '07' -or $row[4].Value -ne 'Cliff') { throw 'Expected a cliff retirement for car 07' }
+                } elseif ($row[4].Value -ne 'Finished') { throw 'Unexpected retirement' }
+              }
+              if ((($cars | Sort-Object) -join ',') -ne '07,12,21,33,46,58,64,91') { throw 'Incorrect grid numbers' }
+              if ((($slots | Sort-Object) -join ',') -ne '1,2,3,4,5,6,7,8') { throw 'Incorrect grid slots' }
+            }
+            Write-Host "Validated $heats complete eight-car classification(s)"
+          }
           function Test-Player([string]$folder, [string]$mode, [int]$minutes = 17) {
             $out = Join-Path $pwd $folder
             New-Item -ItemType Directory -Path $out | Out-Null
@@ -61,6 +87,14 @@ jobs:
             $report = Get-Content "$out/report.txt" -Raw
             if (!$report.TrimEnd().EndsWith('PASS')) { throw "$folder did not pass" }
             if ($folder -eq 'cliff' -and ($report -notmatch 'Cliff at' -or $report -notmatch 'Full input trial')) { throw 'Missing crash or replay checks' }
+            if ($folder -eq 'field') {
+              Test-Classification $report
+              $expected = @('02-grid', '04-standings', '06-cockpit', '08-results', '11-other-course')
+              if ($env:COURSE -eq 'Bayanbulak') { $expected += '10-dnf' }
+              foreach ($shotName in $expected) {
+                if (!(Test-Path "$out/$shotName.png")) { throw "Missing frame $shotName" }
+              }
+            }
             $shots = @(Get-ChildItem "$out/*.png")
             if ($shots.Count -lt 2) { throw 'No camera pair captured' }
             foreach ($shot in $shots) {
@@ -80,7 +114,11 @@ jobs:
               } finally { $frame.Dispose() }
             }
           }
-          if ($env:COURSE -eq 'Bayanbulak') {
+          if ($env:RACE_EVENT -eq 'Eight-car') {
+            $mode = '-mistlineField race'
+            if ($env:COURSE -eq 'Bayanbulak') { $mode += ' -mistlineCourse bayan' }
+            Test-Player 'field' $mode 88
+          } elseif ($env:COURSE -eq 'Bayanbulak') {
             Test-Player 'views' '-mistlineCourse bayan -mistlineScout 3278:rim:2,3198:seat:0'
             if ($env:FULL_BAYAN -eq 'true') {
               Test-Player 'cliff' '-mistlineCourse bayan' 78

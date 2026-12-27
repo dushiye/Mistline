@@ -32,7 +32,7 @@ namespace Mistline
             foreach(var src in loops)src.Stop();
             playing=paused=false;level=0;
         }
-        public void Frame(Drive car,float speed,float distance,float rain,float dt,bool mute,bool hold,bool ended)
+        public void Frame(Drive car,float speed,float distance,float rain,float dt,bool mute,bool hold,bool ended,float mixLevel=1f)
         {
             if(mute||distance>108f){Stop();return;}
             if(hold)
@@ -49,7 +49,7 @@ namespace Mistline
             else if(paused){foreach(var src in loops)src.UnPause();paused=false;}
             float target=ended||car.Finished?980:car.Rpm;
             rpm=Mathf.Lerp(rpm,target,1-Mathf.Exp(-dt*26f));
-            float desired=Mathf.InverseLerp(100,49,distance)*(ended?.17f:.217f+.12f*car.AppliedThrottle);
+            float desired=mixLevel*Mathf.InverseLerp(100,49,distance)*(ended?.17f:.217f+.12f*car.AppliedThrottle);
             level=Mathf.Lerp(level,desired,1-Mathf.Exp(-dt*13));
             int i=0;
             while(i<bands.Length-2&&rpm>bands[i+1])i++;
