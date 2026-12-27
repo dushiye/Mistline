@@ -14,6 +14,15 @@ namespace Mistline
         public bool falling;
     }
 
+    // Metres are measured along the course at the same elapsed time. Delta
+    // is the player's time minus the best replay's time at the same station.
+    public struct PaceComparison
+    {
+        public GhostFrame frame;
+        public float metres, delta;
+        public bool hasTime, finished;
+    }
+
     /// <summary>
     /// One book per course and weather preset. A null directory creates a memory-only book.
     /// Two atomic files are kept. A demo never overwrites a manual run, and only an eligible
@@ -49,6 +58,60 @@ namespace Mistline
             public bool ranked;
             public float[] splits;
             public Key[] keys;
+
+            // A best lap may include a stop, a spin, reverse gear or a rescue.
+            // Index short blocks by distance range, not by assuming monotone travel.
+            const int Block=64;
+            float[] minima,maxima;
+            void IndexRanges()
+            {
+                int n=(keys.Length+Block-1)/Block;
+                minima=new float[n];maxima=new float[n];
+                for(int i=0;i<n;i++)
+                {
+                    float low=keys[i*Block].distance,high=low;
+                    int end=Math.Min(keys.Length,(i+1)*Block);
+                    for(int j=i*Block+1;j<end;j++)
+                    {
+                        low=Math.Min(low,keys[j].distance);
+                        high=Math.Max(high,keys[j].distance);
+                    }
+                    minima[i]=low;maxima[i]=high;
+                }
+            }
+
+            // Ahead: when will the recording next reach us? Behind: when did it
+            // last pass us? Searching locally also handles repeated visits to a bend.
+            public bool Crossing(int at,float station,bool ahead,out float timeAt)
+            {
+                timeAt=0;
+                if(minima==null)IndexRanges();
+                if(ahead)
+                {
+                    int k=at+1;
+                    while(k<keys.Length&&keys[k].distance<station)
+                    {
+                        if(k%Block==0&&maxima[k/Block]<station)k+=Block;
+                        else k++;
+                    }
+                    if(k>=keys.Length)return false;
+                    at=k-1;
+                }
+                else
+                {
+                    while(at>=0&&keys[at].distance>station)
+                    {
+                        if(at%Block==Block-1&&minima[at/Block]>station)at-=Block;
+                        else at--;
+                    }
+                    if(at<0||at+1>=keys.Length)return false;
+                }
+                var a=keys[at];var b=keys[at+1];
+                if(station==a.distance)timeAt=a.time;
+                else if(b.cut!=0||b.distance<=a.distance)timeAt=b.time;
+                else timeAt=a.time+(b.time-a.time)*Mathf.Clamp((station-a.distance)/(b.distance-a.distance),0f,1f);
+                return true;
+            }
         }
 
         public bool HasBest { get { return best != null; } }
@@ -59,6 +122,7 @@ namespace Mistline
         public float[] LastSplits { get { return HasLast ? last.splits : noSplits; } }
         public bool LastRanked { get { return HasLast && last.ranked; } }
         public bool NewBest { get; private set; }
+        public float BestAtStart { get; private set; }
         public string SaveError { get; private set; }
 
         public RunBook(Stage stage, string directory = null)
@@ -74,6 +138,7 @@ namespace Mistline
 
         internal void Begin(Drive d)
         {
+            BestAtStart = BestTime;
             NewBest = false;
             recording.Clear();
             stride = 8; // 15 Hz at the standard 120 Hz integration rate.
@@ -131,11 +196,37 @@ namespace Mistline
             }
         }
 
-        public bool TryGhost(float elapsed, out GhostFrame frame) { return Sample(best, elapsed, out frame); }
-        public bool TryLastGhost(float elapsed, out GhostFrame frame) { return Sample(last, elapsed, out frame); }
+        public bool TryGhost(float elapsed, out GhostFrame frame) { return Sample(best, elapsed, out frame, out _); }
+        public bool TryLastGhost(float elapsed, out GhostFrame frame) { return Sample(last, elapsed, out frame, out _); }
 
-        bool Sample(Lap lap, float elapsed, out GhostFrame frame)
+        public bool TryCompare(float elapsed,float station,out PaceComparison pace)
         {
+            pace=default;
+            if(best==null||!(elapsed>=0)||float.IsInfinity(elapsed)||
+               !(station>=stage.FirstStation&&station<=stage.Length))return false;
+            if(!Sample(best,Math.Min(elapsed,best.time),out pace.frame,out int at))return false;
+            pace.finished=elapsed>=best.time;
+            pace.metres=station-pace.frame.distance;
+            if(station<0)return true;
+            if(station==stage.Length)
+            {
+                pace.delta=elapsed-best.time;
+                pace.hasTime=true;
+            }
+            else if(Math.Abs(pace.metres)<.0001f)pace.hasTime=true;
+            else if(best.Crossing(at,station,pace.metres>0,out float crossing))
+            {
+                pace.hasTime=true;
+                // Keep the sign consistent through a cut and float rounding.
+                float delta=elapsed-crossing;
+                pace.delta=pace.metres>0?Math.Min(0,delta):Math.Max(0,delta);
+            }
+            return true;
+        }
+
+        bool Sample(Lap lap, float elapsed, out GhostFrame frame,out int index)
+        {
+            index=0;
             frame = default(GhostFrame);
             if (lap == null || !(elapsed >= 0f && elapsed <= lap.time + .0001f)) return false;
             Key[] keys = lap.keys;
@@ -146,6 +237,7 @@ namespace Mistline
                 if (keys[mid].time <= elapsed) lo = mid;
                 else hi = mid;
             }
+            index=lo;
             Key a = keys[lo], b = keys[Math.Min(lo + 1, keys.Length - 1)];
             // During a penalty the ghost stays at its previous pose and then cuts to the reset.
             float t = b.cut != 0 || b.time <= a.time ? 0f : Mathf.Clamp((elapsed - a.time) / (b.time - a.time), 0f, 1f);

@@ -1,8 +1,8 @@
 # Mistline · 雾岭峠
 
-**v1.2.0　[下载 Windows x64 版](https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-Windows-x64.zip)　·　[下载 macOS 通用版](https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-macOS-Universal.zip)　·　[发布说明](https://github.com/dushiye/Mistline/releases/tag/v1.2.0)**
+**v1.4.0　[下载 Windows x64 版](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip)　·　[下载 macOS 通用版](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-macOS-Universal.zip)　·　[发布说明](https://github.com/dushiye/Mistline/releases/tag/v1.4.0)**
 
-从最后一排起步，追赶前面的七辆车。**← → 选赛道，8 查看阵容，Enter 开赛。** 两条原创山路都支持离线八车竞速、双车对决和单人计时。
+**8 → Tab → Enter** 选八车难度，从最后一排追七位对手。主菜单直接按 **Enter** 开始计时，挑战自己的个人最佳影车。 两条原创山路都支持离线八车竞速、双车对决和单人计时。
 
 ![巴音布鲁克山雨发车，07 号车从第八位追赶七名对手，右侧展开即时排名](Guide/field-start.png)
 
@@ -10,25 +10,34 @@
 
 | 平台 | 游戏包 | 解压后打开 |
 | --- | --- | --- |
-| Windows 10 或 11，64 位，Direct3D 11 | [Windows x64 · 292.6 MiB](https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-Windows-x64.zip) | `Mistline.exe` |
-| macOS 12 及以上，Metal，支持 Apple 芯片和 Intel | [macOS Universal · 301.3 MiB](https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-macOS-Universal.zip) | `Mistline.app` |
+| Windows 10 或 11，64 位，Direct3D 11 | [Windows x64 · 293.3 MiB](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip) | `Mistline.exe` |
+| macOS 12 及以上，Metal，支持 Apple 芯片和 Intel | [macOS Universal · 302.1 MiB](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-macOS-Universal.zip) | `Mistline.app` |
 
 完整解压下载包，保留同一目录下的所有文件。游戏可以离线运行，无需安装 Unity 或 Blender。GitHub 的 **Code → Download ZIP** 提供的是开发工程，玩家请用上表的下载链接。
 
-macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者签名。首次打开时系统可能提示验证开发者。请确认来源并核对 [SHA-256 校验值](https://github.com/dushiye/Mistline/releases/download/v1.2.0/SHA256SUMS.txt)。Mac 用户可参考 [Apple 的打开 App 指南](https://support.apple.com/zh-cn/102445)。
+macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者签名。首次打开时系统可能提示验证开发者。请确认来源并核对 [SHA-256 校验值](https://github.com/dushiye/Mistline/releases/download/v1.4.0/SHA256SUMS.txt)。Mac 用户可参考 [Apple 的打开 App 指南](https://support.apple.com/zh-cn/102445)。
 
-[保留的 v1.1.0 · 巴音布鲁克](https://github.com/dushiye/Mistline/releases/tag/v1.1.0)　·　[保留的 v1.0.0 · 雾岭峠](https://github.com/dushiye/Mistline/releases/tag/v1.0.0)
+旧版下载　[v1.2.0 · 八车竞速](https://github.com/dushiye/Mistline/releases/tag/v1.2.0)　·　[v1.1.0 · 巴音布鲁克](https://github.com/dushiye/Mistline/releases/tag/v1.1.0)　·　[v1.0.0 · 雾岭峠](https://github.com/dushiye/Mistline/releases/tag/v1.0.0)
 
 ### 八车竞速
 
-1. **选阵容**　主菜单按数字 **8**。你驾驶 07 号车，从第 8 位出发。七位电脑车手有不同的车号、涂装、刹车习惯和过弯速度。按 **← →** 轮换七组发车顺序，**N** 选山雨、薄雾或干地。
+1. **选难度与阵容**　主菜单按数字 **8**。发车页按 **Tab** 或点选普通或困难，游戏会记住上次的选择。普通沿用 v1.2.0 配速。困难组七名对手全部提速，发车更紧凑。你驾驶 07 号车，从第 8 位出发。七位电脑车手有不同的车号、涂装、刹车习惯和过弯速度。按 **← →** 轮换七组发车顺序，**N** 选山雨、薄雾或干地。
 2. **起跑**　按 **Enter** 驾驶，或按 **T** 看自动试跑。按 **Tab** 展开实时排名。侧面箭头提示盲区里的车辆，按 **I** 进入带后视镜的座舱。
 3. **留在赛道上**　八车赛全程禁用手动和自动救援。**任何一辆车坠崖都会立即退赛**。在巴音布鲁克，右侧红旗标出临崖路缘。
 4. **查看结果**　你冲线或退赛后，游戏会加速模拟剩余赛程。完赛车手按过线时间排序，退赛车手按已行驶的里程排在其后。按 **Enter** 换一组阵容再赛，**8** 回阵容页，**B** 回主菜单。
 
 | 雾岭峠 · 七名对手与发车顺序 | 巴音布鲁克 · 完赛时间与差距 |
 | --- | --- |
-| ![在雾岭峠起点选择发车顺序](Guide/field-grid.png) | ![八辆车冲线后的名次，07 号车从第八位追至第三](Guide/field-results.png) |
+| ![在雾岭峠起点切换普通和困难](Guide/field-hard-grid.png) | ![八辆车冲线后的名次，07 号车从第八位追至第三](Guide/field-results.png) |
+
+### 实时最佳影车
+
+![同一计时时刻，青蓝色 PB 在前方 14.3 米，经过这里时快 1.40 秒](Guide/pace-bayan.png)
+
+主菜单按 **Enter**，从起点手动完赛。再次选择同一赛道和天气时，青蓝色 PB 影车会重现最快那趟的走线和刹车。原有最佳回放可以直接使用。影车不参与碰撞，接近重叠时会淡出。刷新纪录后再出发，影车会换成新成绩。
+
+- **看位置**　小地图用青色菱形标出附近的影车。按住 **V** 可向后看，按 **G** 开关影车与实时差距。
+- **读差距**　米数是同一时刻相隔的赛道里程。秒数是你到达当前位置时比个人最佳多花的时间，负数更快，正数更慢。距离很远或影车已冲线时仍会显示差距。单人救援的 3 秒罚时计入比较。
 
 ### 两条赛道
 
@@ -66,7 +75,7 @@ macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者�
 | 按键 | 功能 | Action |
 | --- | --- | --- |
 | ← → 或 A / D | 主菜单切换赛道 | Select course from the main menu |
-| 8 → Enter | 八车竞速，发车前用左右键换阵容 | Eight-car race, change the grid with Left / Right |
+| 8 → Tab → Enter | 八车赛，发车前 Tab 换难度，左右换阵容 | Eight-car grid, Tab selects Normal or Hard, Left / Right shuffles the grid |
 | Tab | 八车比赛中展开或收起排名，主菜单进入观景 | Live standings in a race, scenic practice from the menu |
 | Enter / X | 单人计时 / AI 对决 | Time trial / AI duel |
 | W A S D 或方向键 | 加速、转向、刹车，停稳后按住 S 倒车 | Drive, steer, brake, hold S to reverse |
@@ -75,6 +84,7 @@ macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者�
 | Q / N | 画质 / 山雨、薄雾、干地 | Quality / weather |
 | F / T | 电影跟拍 / 自动驾驶与接管 | Cinema / autopilot or take control |
 | P / K / H | 自由摄影 / 无界面截图 / 隐藏仪表 | Photo mode / capture / toggle HUD |
+| G | 开关个人最佳影车和实时差距 | Toggle the personal best ghost and live gaps |
 | B / Y | 在主菜单回放上次驾驶 / 个人最佳 | Last run / best run from the menu |
 | Esc / Backspace / F1 | 暂停 / 重来 / 帮助 | Pause / restart / help |
 
@@ -82,13 +92,15 @@ macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者�
 
 ### English quick start
 
-[Download for Windows x64](https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-Windows-x64.zip) · [Download for Mac, Apple silicon and Intel](https://github.com/dushiye/Mistline/releases/download/v1.2.0/Mistline-1.2.0-macOS-Universal.zip) · [Release notes and checksums](https://github.com/dushiye/Mistline/releases/tag/v1.2.0)
+[Download for Windows x64](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip) · [Download for Mac, Apple silicon and Intel](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-macOS-Universal.zip) · [Release notes and checksums](https://github.com/dushiye/Mistline/releases/tag/v1.4.0)
 
 Extract the entire ZIP to a new folder, keep all files together and launch **Mistline.exe** or **Mistline.app**. Play offline on Windows 10/11 x64 with Direct3D 11 or macOS 12+ with Metal. The interface is in Chinese. Both downloads include a bilingual guide. The Mac app is locally signed but has no Apple notarization. The Windows build is unsigned.
 
-Choose the 10.031 km Bayanbulak gravel stage or the 5.903 km Wuling forest road with **Left / Right**. Press **8** to race seven AI drivers. Switch grids with **Left / Right**, select weather with **N**, then press **Enter** to start from eighth. **Tab** shows the standings. Going over the cliff ends that driver's race. The remaining cars finish in accelerated simulation. Results show all eight drivers, including any retirements.
+Choose the 10.031 km Bayanbulak gravel stage or the 5.903 km Wuling forest road with **Left / Right**. Press **8** to race seven AI drivers. Press **Tab** before the start to select Normal or Hard. Hard packs all seven faster rivals closer together. Switch grids with **Left / Right**, select weather with **N**, then press **Enter** to start from eighth. **Tab** shows the standings. Going over the cliff ends that driver's race. The remaining cars finish in accelerated simulation. Results show all eight drivers, including any retirements.
 
 From the main menu press **Enter** for a time trial, **X** for an AI duel or **F** for a cinematic drive. Select Bayanbulak and press **Tab → Enter** to practise the cliff section. **R** recovers your car in practice, time trials and duels. Eight-car races leave your solo records and replays intact.
+
+Complete a manual time trial from the line. Your quickest run for the same stage and weather returns as a cyan ghost. **G** toggles the ghost and the live gaps. Metres show distance along the road at the same moment. Seconds compare arrival times at your current position. Negative means faster. The ghost cannot hit you and fades as you overlap. Hold **V** to look back.
 
 ### 开发与署名
 

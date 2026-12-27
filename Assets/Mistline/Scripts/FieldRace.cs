@@ -9,10 +9,12 @@ namespace Mistline
     {
         public const int Count = 8;
         public enum State { Running, Finished, Cliff, Stopped }
+        public enum Style { AllRound, Follow, Rain, LateBrake, Sprint, Pass, Hairpin }
         public sealed class Entry
         {
             public readonly int Number, Skill;
             public readonly string Name;
+            public readonly Style Specialty;
             public readonly Drive Car;
             public int Slot {get;internal set;}
             public State Status {get;internal set;}
@@ -23,9 +25,9 @@ namespace Mistline
             internal readonly Drive.RacePilot Pilot=new Drive.RacePilot();
             internal float LastProgress;
             internal double LastMove;
-            internal Entry(Drive car,int number,string name,int skill)
+            internal Entry(Drive car,int number,string name,int skill,Style specialty=Style.AllRound)
             {
-                Car=car;Number=number;Name=name;Skill=skill;
+                Car=car;Number=number;Name=name;Skill=skill;Specialty=specialty;
             }
         }
 
@@ -43,6 +45,7 @@ namespace Mistline
         public int Retired {get;private set;}
         public int PlayerRank {get;private set;}
         public int Heat {get;private set;}
+        public bool Hard {get;private set;}
         public bool Classified => Completed==Count;
         public bool Out => cars[0].Retired;
         public bool PlayerDone => !cars[0].Active;
@@ -57,22 +60,24 @@ namespace Mistline
             this.route=route??throw new ArgumentNullException(nameof(route));
             if(player==null || !player.SameStage(route))throw new ArgumentException("Stage mismatch");
             cars[0]=new Entry(player,7,"你",0);
-            cars[1]=new Entry(new Drive(route),12,"林川",4);
-            cars[2]=new Entry(new Drive(route),21,"夏禾",1);
-            cars[3]=new Entry(new Drive(route),33,"陆遥",6);
-            cars[4]=new Entry(new Drive(route),46,"唐野",3);
+            cars[1]=new Entry(new Drive(route),12,"林川",4,Style.Sprint);
+            cars[2]=new Entry(new Drive(route),21,"夏禾",1,Style.Follow);
+            cars[3]=new Entry(new Drive(route),33,"陆遥",6,Style.Hairpin);
+            cars[4]=new Entry(new Drive(route),46,"唐野",3,Style.LateBrake);
             cars[5]=new Entry(new Drive(route),58,"云舟",7);
-            cars[6]=new Entry(new Drive(route),64,"白露",2);
-            cars[7]=new Entry(new Drive(route),91,"程峰",5);
+            cars[6]=new Entry(new Drive(route),64,"白露",2,Style.Rain);
+            cars[7]=new Entry(new Drive(route),91,"程峰",5,Style.Pass);
         }
 
-        public void Reset(float wetness,int heat)
+        public void Reset(float wetness,int heat,bool hard=false)
         {
+            Hard=hard;
             Heat=Max(0,heat);
             wet=float.IsNaN(wetness)?0:Max(0f,Min(1f,wetness));
             Contacts=FieldContacts=Completed=Retired=0;
             tickDebt=0;demo=false;ready=true;
             // The launch apron extends 36 m behind the line on Wuling and 56 m on Bayan.
+            // Shorten the rows in hard races but keep a standing gap of over two metres.
             // Every rematch rotates the opposition. Restarts keep the original arrangement.
             for(int i=0;i<Count;i++)
             {
@@ -81,11 +86,11 @@ namespace Mistline
                 var e=cars[id];
                 e.Slot=i+1;e.Status=State.Running;e.Time=0;
                 int side=(i&1)==0?-1:1;
-                double start=-(i/2)*8.15-(i%2)*1.45;
+                double start=-(i/2)*(hard?6.65:8.15)-(i%2)*1.45;
                 if(start<route.FirstStation+5)throw new InvalidOperationException("Short grid");
                 e.Car.Grid(side*1.48,wet,start,true);
                 e.Metres=e.LastProgress=e.Car.Distance;e.LastMove=0;
-                e.Pilot.StartField(side,e.Car.Lateral,e.Skill,Heat);
+                e.Pilot.StartField(side,e.Car.Lateral,e.Skill,Heat,hard);
                 for(int j=0;j<Count;j++)lastContact[i,j]=-1;
             }
             PlayerRank=Count;
@@ -224,9 +229,11 @@ namespace Mistline
             // Index zero is the optional player autopilot. No engine or tyre bonuses.
             static readonly double[] paceBySkill={.867,.635,.697,.751,.806,.862,.921,.973};
             int grade;
-            double phase,passCooldown;
-            internal void StartField(int sidePreference,double startLane,int skill,int race)
+            bool hardField;
+            double phase,passCooldown,caution;
+            internal void StartField(int sidePreference,double startLane,int skill,int race,bool hardMode)
             {
+                hardField=hardMode;caution=0;
                 grade=skill;phase=skill*2.19+(race%29)*.71;
                 passCooldown=0;
                 Reset(1,sidePreference,startLane);
@@ -236,12 +243,57 @@ namespace Mistline
             {
                 var me=self.Car;
                 double speed=Max(0,me.u);
+                // Don't try to squeeze through stopped traffic like a moving pack.
+                // Leave time for the following rows to clear before tightening the line.
+                if(hardField)
+                {
+                    caution=Max(0,caution-H);
+                    for(int i=0;i<field.Length;i++)
+                    {
+                        var other=field[i];
+                        if(other==self||!other.Active)continue;
+                        var car=other.Car;
+                        double gap=car.station-me.station;
+                        if(car.station>12&&gap> -5&&gap<72&&Abs(car.u)<3.2)
+                        {
+                            caution=3;
+                            break;
+                        }
+                    }
+                }
+                bool hard=hardField&&caution<=0;
                 double skill=grade==0?5.5:grade;
                 // Each driver's strong sectors are fixed for the heat. They do not
                 // depend on the player's progress, the running order or a catch-up bonus.
-                double sector=.062*Sin(me.station*.0064+phase)+.036*Sin(me.station*.0131-phase);
-                double pace=Min(.995,paceBySkill[grade]*(1+sector));
-                double attack=Sat(skill/7);
+                double pace,attack,braking,rim=0;
+                var style=self.Specialty;
+                if(hard)
+                {
+                    // Keep the pack close, giving room for a pass at each change of sector.
+                    if(me.stage.IsBayan)
+                        rim=Smooth((me.station-Stage.RimStart+95)/95)*Smooth((Stage.RimEnd+50-me.station)/50);
+                    double strength=(grade==0?5.3:grade)-4;
+                    double paceWave=Sin(me.station*.0084+phase)+.55*Sin(me.station*.019-phase);
+                    // The optional demonstration attempts passes from P8. This
+                    // branch is never used for manual throttle, braking or steering.
+                    double targetPace=grade==0?1.070:1.046;
+                    pace=targetPace+strength*.001+.012*paceWave;
+                    double bend=Abs(me.Road.curvature);
+                    if(style==FieldRace.Style.Rain)pace+=.005*wetness;
+                    if(style==FieldRace.Style.Sprint)pace+=.009*Smooth((.007-bend)/.005);
+                    if(style==FieldRace.Style.Hairpin)pace+=.011*Smooth((bend-.016)/.019);
+                    // Enter exposed corners with some grip in reserve for a side-by-side exit.
+                    pace=Max(1.005,pace-rim*.046);
+                    braking=7.95-.46*rim+(style==FieldRace.Style.LateBrake?.23:0);
+                    attack=1;
+                }
+                else
+                {
+                    double sector=.062*Sin(me.station*.0064+phase)+.036*Sin(me.station*.0131-phase);
+                    pace=Min(.995,paceBySkill[grade]*(1+sector));
+                    attack=Sat(skill/7);
+                    braking=6.9+.49*attack;
+                }
                 double threat=0,nearest=200,frontGap=200,frontSpeed=0,obstacle=0;
                 double leftRoom=200,rightRoom=200;
                 double lineGap=200,lineSide=0;
@@ -273,18 +325,23 @@ namespace Mistline
                     {lineGap=gap;lineSide=me.lateral-o.lateral;}
                 }
 
+                // Commit to a pass at a smaller headway on hard, but stay in lane
+                // once paired or carrying substantial lateral load through a bend.
                 if(lineGap<100)side=Sign(lineSide);
                 else if(frontGap<Min(72,22+1.55*speed)&&passCooldown<=0)
                 {
                     double otherRoom=side>0?leftRoom:rightRoom;
-                    double margin=8.2+speed*(.23-.096*attack);
-                    if(otherRoom>margin && (frontSpeed<speed-.68||frontSpeed<3.1||frontGap<6.35)
-                        && frontGap>4.35 && (frontGap>8.5 || speed<6 || speed>frontSpeed+4))
-                    {side=-side;passCooldown=2.35-.54*attack;}
+                    double margin=hard?5.85+speed*.075:8.2+speed*(.23-.096*attack);
+                    if(hard&&style==FieldRace.Style.Pass)margin-=.7;
+                    if((!hard||speed<10||Abs(me.Road.curvature)*speed*speed<3.45)&&otherRoom>margin && (frontSpeed<speed-(hard?.24:.68)||frontSpeed<3.1||frontGap<(hard?8.85:6.35))
+                        && frontGap>4.35 && (frontGap>(hard?5.75:8.5) || speed<6 || speed>frontSpeed+4))
+                    {side=-side;passCooldown=hard?(style==FieldRace.Style.Pass?1.15:1.55):2.35-.54*attack;}
                 }
 
+                // The hard field accepts door-to-door running. Only command inputs
+                // change here. Chassis size, impulses and contact counting are shared.
                 double apex=Clip(me.Road.curvature*9,-.36,.36);
-                double target=side*(1.49+.09*attack);
+                double target=side*(hard?1.21:1.49+.09*attack);
                 double limit=60;
                 for(int j=0;j<field.Length;j++)
                 {
@@ -300,22 +357,47 @@ namespace Mistline
                     double safe=Min(me.Road.halfWidth-1.04,3.20);
                     if(gap> -9&&gap<30&&side*projected<.45)
                     {
-                        double room=Clip(side*projected+width+1.52,1.42,safe);
+                        double room=Clip(side*projected+width+(hard?1.16:1.52),hard?1.04:1.42,safe);
                         target=side*Max(Abs(target),room);
                     }
                     if(gap<2.4)continue;
                     double across=Abs(projected-me.lateral);
-                    double free=Smooth((across-width-HalfWidth-.035)/.36);
+                    double free=hard?Smooth((across-width-HalfWidth+.147)/.295):Smooth((across-width-HalfWidth-.035)/.36);
                     double brakeRoom=1.85*Smooth((speed-4)/7)*Smooth((4-along)/4);
-                    double space=gap-(5.34+.103*speed+.93*(1-attack)+brakeRoom);
+                    double space=hard
+                        ?gap-(4.68+(style==FieldRace.Style.Follow?.046:.060)*speed+brakeRoom)
+                        :gap-(5.34+.103*speed+.93*(1-attack)+brakeRoom);
                     double cap=Sqrt(Max(0,along*along+(7.3+1.4*attack)*Max(0,space)));
                     cap=Min(cap,Max(0,along+space*.86));
                     double minSpeed=Abs(target-projected)>2.15?2.64:0;
                     limit=Min(limit,Mix(Max(minSpeed,cap),60,free));
                 }
                 target=Mix(apex,target,threat);
+                if(hard)
+                {
+                    double boundary=me.Road.halfWidth-(speed>9?1.68:1.09);
+                    target=Clip(target,-boundary,boundary);
+                    target-=rim*.24;
+                }
                 if(distanceToRear<5&&backing>0)backing=0;
-                var command=Control(me,wetness,target,limit,obstacle,nearest,boxedIn,pace,.60+.40*attack,6.9+.49*attack);
+                double throttle=.60+.40*attack;
+                if(hard)
+                {
+                    // Reserve tyre force for cornering under power. On a wet climb, trying
+                    // to accelerate with the wheel wound on can push the car very wide.
+                    double grip=me.stage.Grip((float)wetness)*9.81;
+                    double turn=Abs(me.Road.curvature*speed*speed+9.81*me.Road.right.y);
+                    double used=Sat(Max(turn,Abs(me.rate)*speed*.88)/grip);
+                    double power=Min(7.9,176/Max(speed,1));
+                    double budget=Sqrt(Max(.104,1-used*used));
+                    throttle=Min(1,.82*grip*budget/power);
+                    if(speed>7)
+                    {
+                        double slip=Abs(Atan2(Rear*me.rate-me.v,speed));
+                        throttle*=1-.78*Smooth((slip-.055)/.10);
+                    }
+                }
+                var command=Control(me,wetness,target,limit,obstacle,nearest,boxedIn,pace,throttle,braking,hard);
                 // Do not reverse blindly into a queue or swing the tail over a cliff.
                 // Switch pedals early enough to let the shared gearbox and tyres stop the car.
                 if(me.reverse && me.u< -1.5 && me.stage.OpenRight(me.Distance))

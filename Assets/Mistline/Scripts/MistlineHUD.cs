@@ -195,10 +195,17 @@ namespace Mistline
             Glyph(margin+2,row+39,566,36,game.Bayan?"高山砂石路     /     右侧临崖  4.6 km":"山林公路     /     水库与连续折返",20,Fog,UI,L,true);
             float y=start+279;
             Item(margin,y,310,"ENTER","单人计时",()=>game.Begin(false),true);
+            if(game.Car.Book.HasBest)PaceToggle(margin+329,y);
+            else
+            {
+                RectFill(margin+329,y+14,3,26,Ice);
+                Glyph(margin+344,y,250,54,"首次完赛后记录最佳影车",17,Ice,UI,L,true);
+            }
             Item(margin,y+57,310,"X","双车对决",()=>game.ChooseDuel());
             Item(margin,y+114,310,"8","八车竞速",game.ChooseField);
-            RectFill(margin+329,y+128,3,26,Orange);
-            Glyph(margin+344,y+114,250,54,"7 位对手",17,Orange,UI,L,true);
+            Color fieldTint=game.HardField?Hot:Orange;
+            RectFill(margin+329,y+128,3,26,fieldTint);
+            Glyph(margin+344,y+114,250,54,"7 位对手   /   "+game.FieldLevel,17,fieldTint,UI,L,true);
             Item(margin,y+171,310,"F","电影跟拍",game.SwitchFilm);
             Badge(margin+329,y+185,29,"T");
             Glyph(margin+369,y+171,150,54,"自动试跑",18,White,UI,L,true);
@@ -277,14 +284,16 @@ namespace Mistline
             Flag(x,62);
             Glyph(x,y-54,590,124,"PAUSED",98,White,Figure);
             float raceTime=game.IsPlayback?game.PlaybackTime:game.Versus?MistlineGame.RawTime(game.Car):game.Car.Elapsed;
-            Glyph(x+3,y+72,500,40,"已暂停     /     "+game.Weather.Label+"     ·     "+TimeText(raceTime),19,Fog);
+            Glyph(x+3,y+72,500,40,"已暂停     /     "+(game.Eight?game.FieldLevel+"     /     ":"")+game.Weather.Label+"     ·     "+TimeText(raceTime),19,Fog);
             Item(x,y+154,330,"ESC","继续",game.Resume,true);
             Item(x,y+220,330,"BACK","重新起跑",game.RestartLine);
             Item(x,y+282,330,"P","摄影模式",game.Photo);
             Item(x,y+344,330,"F1","操作说明",game.Help);
             Item(x,y+406,330,"B","返回主菜单",game.Home);
-            if(game.Eight)Item(x,y+468,330,"8","查看发车阵容",game.ChooseField);
+            if(game.Eight)Item(x,y+468,330,"8","调整难度与阵容",game.ChooseField);
             else if(game.Versus)Item(x,y+468,330,"X","调整对手难度",()=>game.ChooseDuel());
+            else if(!game.IsPlayback&&game.Car.Ranked&&game.Car.Book.HasBest)
+                Item(x,y+468,330,"G",game.GhostEnabled?"关闭最佳影车":"开启最佳影车",game.ToggleGhost);
             Glyph(x,h-83,600,40,"Q    画质 "+Conditions.QualityTitle[game.Quality]+"        M    声音"+(game.SoundOff?"关":"开")+(game.Versus||game.IsPlayback?"":"        N    天气"),17,Fog);
         }
         void Count()
@@ -333,8 +342,8 @@ namespace Mistline
                 string title=game.IsPlayback?(game.IsBestPlayback?"最佳回放":"上次回放")+"     F  跟拍":game.DriverAid?"自动试跑     F  跟拍     T  接管":"练习    不计最佳";
                 Glyph(w-395,y,338,36,title,19,Orange,UI,R,true);
             }
-            else if(car.Book.HasBest)Glyph(w-450,y,392,40,"PB     "+TimeText(car.Book.BestTime),25,White,Label,R,true);
-            if(car.Penalty>.001f&&!game.IsPlayback&&!game.Versus)Glyph(w-390,y+43,333,29,"累计罚时    +"+car.Penalty.ToString("0.00")+" s",17,Flame,UI,R,true);
+            else PersonalBest();
+            if(car.Penalty>.001f&&!game.IsPlayback&&!game.Versus)Glyph(w-390,game.Comparing?145:y+43,333,29,"累计罚时    +"+car.Penalty.ToString("0.00")+" s",17,Flame,UI,R,true);
             if(game.Bayan&&dist>=Stage.RimStart-135&&dist<Stage.RimEnd)
             {
                 bool danger=dist>=Stage.RimStart;
@@ -522,6 +531,7 @@ namespace Mistline
                     Segment(p-Vector2.up*1.5f,p+Vector2.up*1.5f,14,Mint);
                 }
             }
+            if(game.Comparing)PaceOnMap(at,q,centre);
             Segment(at+new Vector2(-8,9),at+new Vector2(0,-9),9,Orange);
             Segment(at+new Vector2(8,9),at+new Vector2(0,-9),9,Orange);
             Glyph(29,h-63,248,27,"ALT   "+Mathf.RoundToInt(q.pos.y+(game.Bayan?2500f:0f))+" M",18,White,Label,C,true);
@@ -549,7 +559,18 @@ namespace Mistline
             }
             Glyph(x,y-40,532,117,"FINISH",97,White,Figure);
             string summary=game.InPractice?"路段练习完成":game.DriverAid?"自动试跑完成":!car.Ranked?"练习完成":car.Book.NewBest?"个人新纪录":"赛段完成";
-            Glyph(x+5,y+79,548,45,summary,26,Orange);
+            if(!game.InPractice&&!game.DriverAid&&car.Ranked)
+            {
+                float before=car.Book.BestAtStart;
+                float change=car.Elapsed-before;
+                if(before>0)
+                {
+                    string diff=Mathf.Abs(change)<.0005f?"持平":(change<0?"快 ":"慢 ")+Mathf.Abs(change).ToString("0.000")+" s";
+                    summary+="     /     "+diff+"     原最佳  "+TimeText(before);
+                }
+                else if(car.Book.NewBest)summary="首次完赛     /     已记录最佳影车";
+            }
+            Glyph(x+5,y+79,680,45,summary,25,Orange);
             Glyph(x,y+123,602,109,TimeText(car.Elapsed),86,White,Figure);
             Glyph(x+4,y+239,611,39,$"检查点   {car.PassedGates} / {game.Route.Gates.Length}       碰撞   {car.Hits}       回正   {car.Resets}",19,Fog);
             Glyph(x+4,y+278,612,39,"累计罚时   +"+car.Penalty.ToString("0.00")+" s      "+(!string.IsNullOrEmpty(car.Book.SaveError)?"未能保存成绩":car.Book.HasBest?"最佳   "+TimeText(car.Book.BestTime):""),18,Fog);
@@ -584,7 +605,7 @@ namespace Mistline
             Glyph(x,y,765,93,"DRIVER   GUIDE",74,White,Figure);
             Glyph(x+1,y+100,760,46,"驾驶说明    /    "+game.CourseName+"         主菜单 ← → 切换赛道",26,Orange);
             string[,] left={{"W   /   ↑","加速"},{"S   /   ↓","制动，停稳后按住倒车"},{"A   D","左转与右转"},{"SPACE","手刹"},{"C   I   V","切换视角、座舱、按住回头"},{"R","救援，八车赛不可用"},{"BACKSPACE","重新起跑"}};
-            string[,] right={{"T","自动试跑或接管"},{"N","切换天气"},{"P   /   K","摄影模式与无界面截图"},{"Q   /   M","切换画质与声音"},{"G   /   H","最佳影车与界面开关"},{"F3","帧率和分辨率"},{"ESC","暂停或返回"}};
+            string[,] right={{"T","自动试跑或接管"},{"N","切换天气"},{"P   /   K","摄影模式与无界面截图"},{"Q   /   M","切换画质与声音"},{"G   /   H","最佳影车和实时差距 / 界面"},{"F3","帧率和分辨率"},{"ESC","暂停或返回"}};
             for(int col=0;col<2;col++)for(int k=0;k<7;k++)
             {
                 var list=col==0?left:right;
@@ -593,8 +614,8 @@ namespace Mistline
                 Glyph(a,b,148,49,list[k,0],22,Orange,Label);
                 Glyph(a+145,b,316,49,list[k,1],19,White);
             }
-            Glyph(x,y+554,1100,34,"8  八车竞速      X  双车对决      Tab  观景或八车排名      J  车漆      F  跟拍      B  上次回放      Y  最快回放      ←  →  跳转",17,Fog);
-            Glyph(x,y+595,1100,32,"八车赛坠崖即退赛，无法救援。双车对决按冲线先后定胜负。练习、途中换天气、自动试跑和接管不计个人最佳。",17,Fog);
+            Glyph(x,y+554,1100,34,"8  八车竞速      X  双车对决      Tab  观景      J  车漆      F  跟拍      B  上次回放      Y  最快回放      ←  →  跳转",17,Fog);
+            Glyph(x,y+595,1100,32,"八车赛按 Tab 切换难度，起跑后按 Tab 看排名。坠崖立即退赛。练习、换天气、自动试跑和接管不计个人最佳。",17,Fog);
             Item(x,y+642,245,"F1","返回",game.Help,true);
         }
         public void Release()

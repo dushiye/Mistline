@@ -5,7 +5,10 @@ namespace Mistline
 {
     public sealed partial class MistlineGame
     {
+        const string FieldDifficultyKey="mistline.field.hard";
         public FieldRace Field {get;private set;}
+        public bool HardField {get;private set;}
+        public string FieldLevel => HardField?"困难":"普通";
         public bool Eight => Field!=null;
         public bool FullStandings {get;private set;}
         public bool RaceEntry => Phase==GamePhase.DuelEntry || Phase==GamePhase.FieldEntry;
@@ -84,7 +87,7 @@ namespace Mistline
         }
         void ResetField()
         {
-            Field.Reset(Weather.Wet,fieldHeat);
+            Field.Reset(Weather.Wet,fieldHeat,HardField);
             pairTouches=reportedRetirements=0;FullStandings=false;
             for(int i=1;i<fieldModels.Length;i++)
             {
@@ -109,6 +112,14 @@ namespace Mistline
             if(!Eight)ChooseField();
             if(Phase==GamePhase.Finish)fieldHeat=(fieldHeat+1)%7;
             StartLine(automatic,-1);
+        }
+        // Only a fresh grid may change the rules. Tab shows standings once racing.
+        public void SelectFieldDifficulty(bool hard)
+        {
+            if(Phase!=GamePhase.FieldEntry||!Eight||hard==HardField)return;
+            HardField=hard;
+            ResetField();
+            if(!IsTesting)PlayerPrefs.SetInt(FieldDifficultyKey,hard?1:0);
         }
         public void SelectFieldGrid(int direction)
         {

@@ -16,39 +16,78 @@ namespace Mistline
             RectFill(x,y+(row-23)*.5f,6,23,tag);
             Glyph(x+15,y-1,44,row,e.Number.ToString("00"),23,White,Figure,L,true);
         }
+        static readonly Color Hot=new Color(1f,.426f,.252f,1);
+        static string Specialty(FieldRace.Style style)
+        {
+            switch(style)
+            {
+                case FieldRace.Style.Follow:return "贴身跟车";
+                case FieldRace.Style.Rain:return "雨战高手";
+                case FieldRace.Style.LateBrake:return "晚刹进弯";
+                case FieldRace.Style.Sprint:return "直道冲刺";
+                case FieldRace.Style.Pass:return "抢线超车";
+                case FieldRace.Style.Hairpin:return "发夹弯";
+                default:return "全能";
+            }
+        }
+        bool DifficultyButton(float x,float y,bool hard)
+        {
+            Rect box=new Rect(x,y,147,44);
+            bool selected=game.HardField==hard;
+            bool hover=!game.IsTesting&&box.Contains(Event.current.mousePosition);
+            var tint=hard?Hot:Orange;
+            RectFill(x,y,147,44,selected?tint:A(White,hover?.23f:.09f));
+            if(!selected)RectFill(x,y+42,147,2,A(White,.26f));
+            for(int k=0;k<(hard?3:1);k++)
+                Slash(x+15+k*7,y+14,16,3.8f,selected?Ink:tint);
+            Glyph(x+43,y,85,44,hard?"困难":"普通",21,selected?Ink:White,UI,C);
+            if(!Click(box))return false;
+            game.SelectFieldDifficulty(hard);
+            return true;
+        }
         void FieldEntry()
         {
             var race=game.Field;
             float x=Mathf.Max(48,w*.054f),y=(h-900)*.5f;
+            Color tint=race.Hard?Hot:Orange;
             FieldSide(x+385);
-            Flag(x,y+51);
-            Glyph(x-2,y+89,408,85,"八车竞速",54,White,UI,L,true);
-            Glyph(x+265,y+115,190,40,"GRID   /   08",26,Orange,Figure);
-            Glyph(x+1,y+175,535,36,game.CourseName+"     /     "+game.Weather.Label+"     /     "+(game.Bayan?"10.031 km":"5.903 km"),20,Fog);
-            Glyph(x+1,y+225,142,38,"发车顺序",18,Orange);
-            Badge(x+102,y+232,31,"←");Badge(x+176,y+232,31,"→");
-            Glyph(x+131,y+223,48,42,(race.Heat%7+1).ToString("00"),21,White,Label,C);
-            if(Click(new Rect(x+94,y+225,43,42))){game.SelectFieldGrid(-1);return;}
-            if(Click(new Rect(x+170,y+225,52,42))){game.SelectFieldGrid(1);return;}
-            Glyph(x+267,y+225,145,38,"车手水平",18,Fog,UI,R);
+            Flag(x,y+34);
+            Glyph(x-2,y+58,408,85,"八车竞速",54,White,UI,L,true);
+            Glyph(x+259,y+85,190,40,race.Hard?"HARD   /   08":"GRID   /   08",26,tint,Figure);
+            Glyph(x+1,y+137,535,36,game.CourseName+"     /     "+game.Weather.Label+"     /     "+(game.Bayan?"10.031 km":"5.903 km"),20,Fog);
+            Glyph(x+1,y+186,59,44,"难度",20,White);
+            Badge(x+55,y+195,44,"TAB");
+            if(DifficultyButton(x+119,y+186,false)||DifficultyButton(x+275,y+186,true))return;
+            Glyph(x+1,y+239,513,31,race.Hard?"七名强手，晚刹进弯，贴身抢线。":"从入门到专家，七位对手水平各异。",18,tint,UI,L,true);
+            Glyph(x+1,y+275,142,38,"发车顺序",18,White);
+            Badge(x+102,y+282,31,"←");Badge(x+176,y+282,31,"→");
+            Glyph(x+131,y+273,48,42,(race.Heat%7+1).ToString("00"),21,White,Label,C);
+            if(Click(new Rect(x+94,y+275,43,42))){game.SelectFieldGrid(-1);return;}
+            if(Click(new Rect(x+170,y+275,52,42))){game.SelectFieldGrid(1);return;}
+            Glyph(x+267,y+275,145,38,race.Hard?"车手特长":"车手水平",18,Fog,UI,R);
             for(int i=0;i<FieldRace.Count;i++)
             {
                 var e=race.InSlot(i);
-                float top=y+274+i*42;
+                const float row=38;
+                float top=y+322+i*row;
                 bool me=e==race.Player;
                 RectFill(x,top,422,1,A(White,.153f));
-                if(me){RectFill(x,top,422,42,A(Orange,.18f));RectFill(x,top,3,42,Orange);}
-                Glyph(x+11,top,38,42,(i+1).ToString("00"),20,me?Orange:Fog,Label);
-                EntryNumber(x+65,top,e,42);
-                Glyph(x+131,top,114,42,me?"你  /  GT-07":e.Name,20,me?Orange:White);
-                if(me)Glyph(x+243,top,169,42,"玩家",18,Orange,UI,R);
+                if(me){RectFill(x,top,422,row,A(tint,.18f));RectFill(x,top,3,row,tint);}
+                Glyph(x+11,top,38,row,(i+1).ToString("00"),20,me?tint:Fog,Label);
+                EntryNumber(x+65,top,e,row);
+                Glyph(x+131,top,114,row,me?"你  /  GT-07":e.Name,20,me?tint:White);
+                if(me)Glyph(x+243,top,169,row,"玩家",18,tint,UI,R);
+                else if(race.Hard)
+                {
+                    Glyph(x+243,top,169,row,Specialty(e.Specialty),18,Fog,UI,R);
+                }
                 else
                 {
-                    for(int j=0;j<7;j++)RectFill(x+260+j*13,top+18,10,6,j<e.Skill?Orange:A(White,.18f));
-                    Glyph(x+354,top,58,42,Grades[e.Skill],17,Fog,UI,R);
+                    for(int j=0;j<7;j++)RectFill(x+260+j*13,top+16,10,6,j<e.Skill?Orange:A(White,.18f));
+                    Glyph(x+354,top,58,row,Grades[e.Skill],17,Fog,UI,R);
                 }
             }
-            Glyph(x,y+624,484,37,game.Bayan?"坠崖立即退赛，全场无救援。":"按冲线先后排名，全场无救援。",20,Orange,UI,L,true);
+            Glyph(x,y+633,484,37,game.Bayan?"坠崖立即退赛，全场无救援。":"按冲线先后排名，全场无救援。",19,Orange,UI,L,true);
             Item(x,y+679,422,"ENTER","开始比赛",()=>game.BeginField(false),true);
             Item(x,y+741,209,"N","天气   "+game.Weather.Label,game.CycleWeather);
             Item(x+222,y+741,200,"T","自动试跑",()=>game.BeginField(true));
@@ -75,8 +114,8 @@ namespace Mistline
             float x=w-310,y=39,height=77+shown*32+(game.DriverAid?32:0);
             RectFill(w,0,-412,height+100,A(Ink,.52f),corner);
             RectFill(x,y,265,height,A(Ink,.68f));
-            RectFill(x,y,3,65,Orange);
-            Glyph(x+16,y+1,155,34,f.Retired==0?"八车竞速":("退赛  "+f.Retired+" 辆"),19,f.Retired==0?White:Orange,UI,L,true);
+            RectFill(x,y,3,65,f.Hard?Hot:Orange);
+            Glyph(x+16,y+1,162,34,(f.Retired==0?"八车":"退赛 "+f.Retired)+"  /  "+game.FieldLevel,18,f.Hard?Hot:White,UI,L,true);
             Glyph(x+16,y+29,160,34,game.FullStandings?"Tab   收起":"Tab   全部排名",15,Fog);
             Glyph(x+133,y-2,72,65,f.PlayerRank.ToString(),52,Orange,Figure,R,true);
             Glyph(x+211,y+10,46,49,"/ 8",29,White,Label,L,true);
@@ -101,7 +140,7 @@ namespace Mistline
             float x=Mathf.Max(49,w*.054f),y=(h-900)*.5f;
             FieldSide(x+569);
             Flag(x,y+49);
-            Glyph(x+275,y+47,320,32,"八车竞速    /    "+game.Weather.Label,18,Fog,UI,R,true);
+            Glyph(x+275,y+47,320,32,"八车竞速   /   "+game.FieldLevel+"   /   "+game.Weather.Label,18,f.Hard?Hot:Fog,UI,R,true);
             string big=f.Out?"DNF":f.PlayerRank==1?"VICTORY":"P"+f.PlayerRank.ToString("00");
             Glyph(x-3,y+74,438,114,big,f.PlayerRank==1&&!f.Out?93:107,White,Figure,L,true);
             string headline=f.Out?"坠崖退赛":"第 "+f.PlayerRank+" 名";
@@ -145,9 +184,10 @@ namespace Mistline
                 }
             }
             RectFill(x,y+670,601,1,A(White,.2f));
-            Glyph(x,y+686,682,39,f.Retired>0?"退赛车辆按出界前的里程排在完赛车辆之后。":"按冲线时间排名       与其他车辆接触   "+f.Contacts+" 次",17,Fog);
+            Glyph(x,y+686,300,39,f.Retired>0?"退赛车手按退赛里程排名":"按冲线时间排名",17,Fog);
+            Glyph(x+192,y+686,403,39,"本车接触  "+f.Contacts+" 次      /      全场接触  "+f.FieldContacts+" 次",17,Fog,UI,R);
             Item(x,y+747,285,"ENTER","再跑一场",()=>game.BeginField(false),true);
-            Item(x+309,y+747,292,"8","查看发车阵容",game.ChooseField);
+            Item(x+309,y+747,292,"8","难度与阵容",game.ChooseField);
             Glyph(x,y+814,475,42,"B  返回主菜单        T  自动试跑",18,White);
             if(Click(new Rect(x,y+810,143,49)))game.Home();
             else if(Click(new Rect(x+146,y+810,150,49)))game.BeginField(true);

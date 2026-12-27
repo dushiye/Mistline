@@ -12,6 +12,8 @@ namespace Mistline
             var f=game.Field;
             Require(game.Phase==GamePhase.Finish && f.Classified && f.Out==crash,"Classification");
             Require(!f.Player.Car.Ranked && f.Player.Car.Resets==0,"Field result cannot change time trials");
+            Require(f.Hard==game.HardField&&f.Contacts<=f.FieldContacts,"Difficulty or contact count");
+            Line($"Field {game.FieldLevel} / contacts {f.Contacts}/{f.FieldContacts}");
             int mask=0;
             bool retired=false;
             double last=0;
@@ -34,9 +36,19 @@ namespace Mistline
         {
             for(int i=0;i<24;i++)yield return end;
             string mode=MistlineGame.Cli("-mistlineField");
+            bool hard=MistlineGame.Cli("-mistlineHard")=="1";
             Line($"v{Application.version} {game.CourseName} {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height}");
             Capture("00-menu");game.Help();yield return end;Capture("01-help");game.Help();
             game.ChooseField();
+            Require(!game.HardField&&!game.Field.Hard,"First run must start on normal");
+            int originalGrid=game.Field.InSlot(0).Number;
+            float distance=game.Field.Player.Metres;
+            game.SelectFieldDifficulty(true);
+            Require(game.HardField&&game.Field.Hard&&game.Field.Player.Metres>distance&&
+                    originalGrid==game.Field.InSlot(0).Number,"Change to hard without shuffling grid");
+            game.SelectFieldDifficulty(false);
+            Require(!game.HardField&&!game.Field.Hard&&game.Field.Player.Metres==distance,"Return to normal");
+            game.SelectFieldDifficulty(hard);
             for(int i=0;i<20;i++)yield return end;
             Require(game.Eight&&game.FieldVisible==7&&game.Field.PlayerRank==8,"All seven grid models");
             Capture("02-grid");
@@ -45,14 +57,20 @@ namespace Mistline
             Require(game.Field.InSlot(0).Number!=first,"Shuffle");
             game.SelectFieldGrid(-1);
             for(int i=0;i<3&&game.Weather.Index!=0;i++)game.CycleWeather();
+            Require(game.HardField==hard&&game.Field.Hard==hard&&game.Field.InSlot(0).Number==first,"Grid or weather changed difficulty");
+            Line($"Grid {game.FieldLevel} / player {game.Field.Player.Metres:F2} m / switching both ways passed");
             var book=game.Car.Book;
             var original=book.BestTime;
             game.BeginField(true);game.TestDt=.1f;
             for(int i=0;i<15;i++)yield return end;
+            game.SelectFieldDifficulty(!hard);
+            Require(game.Field.Hard==hard&&game.HardField==hard,"Countdown difficulty lock");
             Capture("03-countdown");
             Require(game.FieldVisible==7&&game.Phase==GamePhase.Countdown,"Countdown vehicles");
             for(int i=0;i<30&&game.Phase==GamePhase.Countdown;i++)yield return end;
             game.TestDt=1f/60;game.ToggleStandings();
+            game.SelectFieldDifficulty(!hard);
+            Require(game.FullStandings&&game.Field.Hard==hard&&game.HardField==hard,"Standings and difficulty lock");
             if(mode=="profile")
             {
                 for(int sample=0;sample<2;sample++)
@@ -109,7 +127,8 @@ namespace Mistline
             Require(game.Field.PlayerRank==8&&game.Field.InSlot(0).Number!=first&&!game.Car.Falling,"Fresh heat");
             int newFirst=game.Field.InSlot(0).Number;
             game.RestartLine();
-            Require(game.Field.InSlot(0).Number==newFirst&&game.Field.Completed==0,"Restart heat");
+            Require(game.Field.InSlot(0).Number==newFirst&&game.Field.Completed==0&&game.Field.Hard==hard&&
+                    game.Field.FieldContacts==0&&game.Field.Contacts==0,"Restart heat");
             if(game.Bayan)
             {
                 for(int i=0;i<40&&game.Phase==GamePhase.Countdown;i++)yield return end;
@@ -145,6 +164,7 @@ namespace Mistline
             game.ChooseField();
             for(int i=0;i<8;i++)yield return end;
             Require(game.FieldVisible==7&&game.Field.Player.Car==game.Car,"Switch courses");
+            Require(game.Field.Hard==hard&&game.HardField==hard,"Course change lost difficulty");
             Capture("11-other-course");
             Line("Grid, overtakes, classified finish, record isolation, restarts and mode changes passed");
         }

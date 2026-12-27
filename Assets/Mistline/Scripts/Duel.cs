@@ -226,16 +226,20 @@ namespace Mistline
 
             // Two-car and field racing share steering, transmission and braking physics.
             Pedals Control(Drive me,double wetness,double target,double limit,double obstacle,
-                double gap,bool nearby,double pace,double maxGas,double braking=7.35)
+                double gap,bool nearby,double pace,double maxGas,double braking=7.35,bool racing=false)
             {
                 double speed=Max(me.u,0);
-                lane+=Clip((target-lane)*3.8,-4.1,4.1)*H;
-                double look=(6.5+speed*.38)*(1-.39*obstacle);
+                // Only the advanced field takes these tighter gaps. Ease the lane
+                // transition at speed and damp yaw after side contact or a slide.
+                double slew=racing?Mix(3.7,1.27,Smooth((speed-5)/13)):4.1;
+                lane+=Clip((target-lane)*3.8,-slew,slew)*H;
+                double look=(racing?6.25+speed*.46:6.5+speed*.38)*(1-.39*obstacle);
                 var ahead=me.stage.At((float)(me.station+1.6+speed*.12));
                 double k=ahead.curvature/Max(.72,1-ahead.curvature*lane);
                 double beta=Atan2(me.v,Max(3,speed));
+                if(racing)beta=Clip(beta,-.047,.047);
                 double needed=k-2.35*(me.yaw+beta)/look-2*(me.lateral-lane)/(look*look);
-                needed+=.20*(k-me.rate/Max(speed,3));
+                needed+=(racing?.58:.20)*(k-me.rate/Max(speed,3));
                 double steerLock=(.7+31/(1+Pow(Abs(me.u)/9,1.55)))*PI/180;
                 double steer=Clip(Atan(Wheelbase*needed)*(1+speed*speed*.00052)/steerLock,-1,1);
 

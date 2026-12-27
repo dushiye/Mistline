@@ -125,6 +125,8 @@ namespace Mistline
         readonly GameObject root;
         readonly Material shader;
         readonly Transform[] wheels = new Transform[4], discs=new Transform[4];
+        readonly Vector3[] hubs=new Vector3[4];
+        public bool Visible => root.activeSelf;
         public PaceCar(Transform source,Transform group)
         {
             root=new GameObject("Pace • personal best");
@@ -133,34 +135,52 @@ namespace Mistline
             foreach(var mesh in source.GetComponentsInChildren<MeshFilter>())
             {
                 string part=mesh.gameObject.name;
-                if(part=="Glass")continue;
                 var o=new GameObject(part){layer=Mountain.FxLayer};
                 o.transform.SetParent(root.transform,false);
                 o.transform.localPosition=mesh.transform.localPosition;
                 o.AddComponent<MeshFilter>().sharedMesh=mesh.sharedMesh;
                 var renderer=o.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial=shader;
+                if(part=="Glass")
+                {
+                    var glass=new MaterialPropertyBlock();
+                    glass.SetFloat("_Window",1);
+                    renderer.SetPropertyBlock(glass);
+                }
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
                 renderer.receiveShadows=false;
                 var id=System.Array.IndexOf(new[]{"FL","FR","RL","RR"},part.Split('_')[0]);
-                if(id>=0){if(part.EndsWith("_Caliper"))discs[id]=o.transform;else wheels[id]=o.transform;}
+                if(id>=0)
+                {
+                    if(part.EndsWith("_Caliper"))discs[id]=o.transform;
+                    else {wheels[id]=o.transform;hubs[id]=o.transform.localPosition;}
+                }
             }
             Hide();
         }
         public void Hide(){if(root.activeSelf)root.SetActive(false);}
-        public void Pose(GhostFrame frame,Vector3 car)
+        public void Pose(GhostFrame frame,Vector3 car,Camera camera,Vector3 surface)
         {
-            float d=Vector3.Distance(frame.position,car);
-            if(d<4f||d>115f){Hide();return;}
+            var offset=frame.position-car;
+            float d=offset.magnitude;
+            // Fade through a pass without drawing a body across the cockpit or
+            // between the chase camera and the player's own car.
+            var view=camera.transform;
+            float depth=Vector3.Dot(frame.position-view.position,view.forward);
+            float along=Vector3.Dot(offset,view.forward);
+            float side=Mathf.Abs(Vector3.Dot(offset,view.right));
+            float clear=Mathf.Max(Mathf.InverseLerp(-1.5f,.6f,along),Mathf.InverseLerp(.85f,2.3f,side));
+            float alpha=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.85f,4.8f,d))*
+                        Mathf.InverseLerp(210,140,d)*Mathf.InverseLerp(1.6f,4.1f,depth)*clear;
+            if(alpha<.013f){Hide();return;}
             if(!root.activeSelf)root.SetActive(true);
-            shader.SetFloat("_Opacity",Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(4,8,d))*Mathf.InverseLerp(115,82,d));
+            shader.SetFloat("_Opacity",alpha);
+            shader.SetFloat("_Brake",frame.brake01);
             root.transform.SetPositionAndRotation(frame.position,frame.rotation);
-            for(int i=0;i<4;i++)
-            {
-                var yaw=Quaternion.Euler(0,i<2?frame.steerDegrees:0,0);
-                if(wheels[i])wheels[i].localRotation=yaw*Quaternion.Euler((frame.distance/CarVisual.WheelRadius*Mathf.Rad2Deg)%360f,0,0);
-                if(discs[i])discs[i].localRotation=yaw;
-            }
+            var normal=root.transform.InverseTransformDirection(surface).normalized;
+            CarVisual.PoseWheels(wheels,discs,hubs,normal.y>.65f?normal:Vector3.up,
+                Quaternion.AngleAxis(frame.steerDegrees,Vector3.up),
+                Quaternion.AngleAxis((frame.distance/CarVisual.WheelRadius*Mathf.Rad2Deg)%360f,Vector3.right));
         }
         public void Release(){if(shader)Object.Destroy(shader);if(root)Object.Destroy(root);}
     }

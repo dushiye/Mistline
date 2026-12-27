@@ -22,6 +22,9 @@ namespace Mistline
         public bool HideHud {get;private set;}
         public bool KeysShown {get;private set;}
         public bool GhostEnabled {get;private set;}=true;
+        public bool Comparing {get;private set;}
+        public PaceComparison Pace {get;private set;}
+        public bool GhostVisible => ghost!=null && ghost.Visible;
         public int Quality {get;private set;}=1;
         public float LiveFPS {get;private set;}
         public int LastGate {get;private set;}
@@ -107,6 +110,7 @@ namespace Mistline
             hud=new MistlineHUD(this);
             Quality=IsTesting?1:Mathf.Clamp(PlayerPrefs.GetInt("mistline.quality",1),0,2);
             DuelLevel=IsTesting?1:Mathf.Clamp(PlayerPrefs.GetInt("mistline.duel",1),0,2);
+            HardField=!IsTesting && PlayerPrefs.GetInt(FieldDifficultyKey,0)==1;
             SoundOff=IsTesting||PlayerPrefs.GetInt("mistline.mute",0)==1;
             Bayan=IsTesting?Cli("-mistlineCourse")=="bayan":PlayerPrefs.GetInt("mistline.course",1)==1;
             Weather=new Conditions(presets[Bayan?1:0]);
@@ -251,6 +255,15 @@ namespace Mistline
             Phase=GamePhase.Lookout;KeysShown=false;TourTime=0;
             DriverAid=false;throttle=0;Message="";
             wake.Clear();ghost.Hide();Rig.Cut();
+        }
+        public void ToggleGhost()
+        {
+            if(Versus||IsPlayback||DriverAid||InPractice||!Car.Ranked)return;
+            if(Phase!=GamePhase.Start&&Phase!=GamePhase.Countdown&&Phase!=GamePhase.Drive&&Phase!=GamePhase.Pause)return;
+            if(!Car.Book.HasBest){Notify("首次完赛后记录最佳影车");return;}
+            GhostEnabled=!GhostEnabled;
+            if(!GhostEnabled){Comparing=false;ghost.Hide();}
+            Notify(GhostEnabled?"最佳影车开启":"最佳影车关闭");
         }
         public void BeginPractice()
         {
@@ -446,15 +459,16 @@ namespace Mistline
             }
             if(Down(KeyCode.Q))SetQuality(Quality+1);
             if(Down(KeyCode.N))CycleWeather();
-            if(!Versus&&Down(KeyCode.G)){GhostEnabled=!GhostEnabled;Notify(GhostEnabled?"最佳影车开启":"最佳影车关闭");}
+            if(Down(KeyCode.G))ToggleGhost();
             if(Phase==GamePhase.FieldEntry)
             {
                 if(cancel||Down(KeyCode.B)||Down(KeyCode.Alpha8)||Down(KeyCode.Keypad8)){Home();return;}
                 if(Enter||Down(KeyCode.JoystickButton0))BeginField(false);
                 else if(Down(KeyCode.T))BeginField(true);
                 else if(Down(KeyCode.F))SwitchFilm();
-                else if(Down(KeyCode.LeftArrow)||Down(KeyCode.A))SelectFieldGrid(-1);
-                else if(Down(KeyCode.RightArrow)||Down(KeyCode.D))SelectFieldGrid(1);
+                else if(Down(KeyCode.Tab)||Down(KeyCode.JoystickButton3))SelectFieldDifficulty(!HardField);
+                else if(Down(KeyCode.LeftArrow)||Down(KeyCode.A)||Down(KeyCode.JoystickButton4))SelectFieldGrid(-1);
+                else if(Down(KeyCode.RightArrow)||Down(KeyCode.D)||Down(KeyCode.JoystickButton5))SelectFieldGrid(1);
                 return;
             }
             if(Phase==GamePhase.DuelEntry)
@@ -657,6 +671,7 @@ namespace Mistline
             if(Phase==GamePhase.Finish&&Eight)SimulateRemainingField();
             Present(dt);
         }
+        internal bool TestRear {get;set;}
         internal bool TestCliffExit { get; set; }
         public int TestSteps {get;set;}=1;
         public float TestDt {get;set;}=1f/60;
@@ -747,9 +762,6 @@ namespace Mistline
             visual.SetWetness(Weather.Wet);
             visual.Pose(speed,steer,brake,rolling?dt:0);
             visual.SetRoadNormal(road.up);
-            if(Phase==GamePhase.Drive&&!DriverAid&&Car.Ranked&&GhostEnabled&&Car.Book.TryGhost(Car.Elapsed,out var pace))
-                ghost.Pose(pace,position);
-            else ghost.Hide();
             bool airborne=playback?PlaySample.falling:Car.Falling;
             if(phasePreview&&TestView=="seat")Rig.Cabin(model);
             else if(phasePreview)Lookouts.Frame(Rig,road,TestView);
@@ -774,7 +786,16 @@ namespace Mistline
                 else DrivingCinema.Present(Rig,Route,road,position,TestLens>=4?TestLens:DrivingCinema.At(road.s),speed);
             }
             else if(Phase!=GamePhase.Pause)
-                Rig.Follow(model,road,speed,playback?0:Car.Slip01,playback?0:Car.Impact01,dt,!IsTesting&&Held(KeyCode.V));
+                Rig.Follow(model,road,speed,playback?0:Car.Slip01,playback?0:Car.Impact01,dt,IsTesting?TestRear:Held(KeyCode.V));
+            // Sample once on the scored clock. Scene, map and HUD use this same
+            // snapshot, including when the two cars are on different hairpins.
+            PaceComparison pace=default;
+            Comparing=Phase==GamePhase.Drive&&!Versus&&!DriverAid&&!phasePreview&&
+                      Car.Ranked&&GhostEnabled&&Car.Book.TryCompare(Car.Elapsed,Car.Distance,out pace);
+            Pace=pace;
+            if(Comparing&&!pace.finished&&!airborne&&Mathf.Abs(pace.metres)<220)
+                ghost.Pose(pace.frame,position,View,Route.At(pace.frame.distance).up);
+            else ghost.Hide();
             int dialGear=playback?ReplayGear:Car.Gear;
             Lens.DriverGlass(Rig.Inside);
             Lens.Backwards=Rig.Inside&&Versus&&!HideHud&&!SuppressUi&&!frozen?model:null;

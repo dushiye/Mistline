@@ -35,7 +35,8 @@ namespace Mistline
             Application.logMessageReceived+=Log;
             string scouting=MistlineGame.Cli("-mistlineScout");
             string timing=MistlineGame.Cli("-mistlineProfile");
-            var job=!String.IsNullOrEmpty(MistlineGame.Cli("-mistlineField"))?CheckField():
+            var job=!String.IsNullOrEmpty(MistlineGame.Cli("-mistlinePace"))?CheckPace():
+                !String.IsNullOrEmpty(MistlineGame.Cli("-mistlineField"))?CheckField():
                 MistlineGame.Cli("-mistlineDuel")=="1"?CheckDuel():
                 MistlineGame.Cli("-mistlineSustain")=="1"?Endurance():
                 !String.IsNullOrEmpty(timing)?Profile(timing):
