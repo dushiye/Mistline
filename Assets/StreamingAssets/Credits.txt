@@ -9,6 +9,18 @@ The Aster GT-12 shares the adapted model with a blue and silver livery, revised 
 
 Adapted CC0 environment assets from Poly Haven (https://polyhaven.com/license). CC0 recordings from domasx2, looneybits and Joseph SARDIN.
 
+Bayanbulak / Tian Shan. Original fictional route and foreground.
+CC0 landscape maps from Poly Haven, adapted for the gravel surface, high pasture and sky
+https://creativecommons.org/publicdomain/zero/1.0/
+Gravel Ground 01 by Rob Tuytel, https://polyhaven.com/a/gravel_ground_01
+Aerial Grass Rock by Rob Tuytel, https://polyhaven.com/a/aerial_grass_rock
+Kloppenheim 03 (Pure Sky) by Greg Zaal, sky edits by Jarod Guest, https://polyhaven.com/a/kloppenheim_03_puresky
+
+Distant mountains use reshaped elevation data from Mapzen Terrain Tiles on AWS Open Data
+https://registry.opendata.aws/terrain-tiles/ (accessed 2026-12-27).
+Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

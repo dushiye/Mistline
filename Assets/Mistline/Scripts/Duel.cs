@@ -12,7 +12,7 @@ namespace Mistline
         readonly Drive.RacePilot left = new Drive.RacePilot();
         readonly Drive.RacePilot right = new Drive.RacePilot();
         double budget, contactDelay;
-        int playerResets;
+        int playerResets,rivalResets;
         bool wasDemo, ready;
 
         public Drive Rival { get; }
@@ -38,7 +38,7 @@ namespace Mistline
             right.Reset(level,1,player.Lateral);
             left.Reset(level,-1,Rival.Lateral);
             budget = contactDelay = 0;
-            Contacts = playerResets = 0;
+            Contacts = playerResets = rivalResets = 0;
             wasDemo = false;
             ready = true;
         }
@@ -47,6 +47,10 @@ namespace Mistline
 
         void CheckRecovery()
         {
+            if(Rival.Resets!=rivalResets)
+            {
+                Rival.ClearReset(player); left.Rejoin(Rival.Lateral); rivalResets=Rival.Resets;
+            }
             if (player.Resets==playerResets) return;
             // Recovery is an explicit player action. Keep the other car moving
             // and put a reset car safely behind it if their footprints coincide.
@@ -72,7 +76,7 @@ namespace Mistline
                 // Read both commands against the same state before moving either car.
                 var a = playerDemo ? right.Decide(player,Rival,wetness) : manual;
                 var b = Rival.Finished ? default : left.Decide(Rival,player,wetness);
-                player.RaceStep(a,wetness);
+                player.RaceStep(a,wetness,player.KeyboardSteering && !playerDemo);
                 if (!Rival.Finished) Rival.RaceStep(b,wetness);
                 CheckRecovery();
                 if (contactDelay>0) contactDelay -= Drive.RaceTick;
@@ -111,13 +115,13 @@ namespace Mistline
         internal void ClearReset(Drive other)
         {
             pairMotion=0;
-            if (other.Finished || Abs(station-other.station)>6.4) return;
+            if (other.Finished || other.Falling || Abs(station-other.station)>6.4) return;
             if (Overlaps(this,other,out _,out _,out _,out _))
                 Place(Max(stage.FirstStation+5.5,Min(station,other.station-6.3)));
         }
 
         internal void Publish() => Pose();
-        internal void RaceStep(Pedals p,float wetness)
+        internal void RaceStep(Pedals p,float wetness,bool keyboard=false)
         {
             bool dynamic=pairMotion>0;
             if (!dynamic && Abs(u)<4.5 && Abs(lateral)>1.5)
@@ -125,7 +129,7 @@ namespace Mistline
                 double reach=.21+.825*Abs(Cos(yaw))+2.09*Abs(Sin(yaw))+2.3*Abs(Road.curvature);
                 dynamic=Abs(lateral)+reach>Road.halfWidth+Guard-.06;
             }
-            Tick(Sat(p.gas),Sat(p.brake),Clip(p.steer,-1,1),p.handbrake,wetness,false,dynamic);
+            Tick(Sat(p.gas),Sat(p.brake),Clip(p.steer,-1,1),p.handbrake,wetness,false,dynamic,keyboard);
             pairMotion=Max(0,pairMotion-H);
         }
 
@@ -174,7 +178,7 @@ namespace Mistline
                 trafficLimit=60;
                 double gap=other.station-me.station;
                 double apex=Clip(me.Road.curvature*10,-.38,.38);
-                if (other.Finished || gap < -38 || gap > 106) return apex;
+                if (other.Falling || other.Finished || gap < -38 || gap > 106) return apex;
                 double sn=Sin(other.yaw),cs=Cos(other.yaw);
                 double along=other.u*cs-other.v*sn;
                 double across=other.u*sn+other.v*cs;
@@ -210,7 +214,7 @@ namespace Mistline
                 double target=Line(me,other,speed,out double limit);
                 lane+=Clip((target-lane)*3.8,-4.1,4.1)*H;
                 double gap=other.station-me.station;
-                double obstacle=other.Finished?0:Smooth((12-Abs(other.u))/8)*Smooth((36-Abs(gap))/16);
+                double obstacle=other.Finished||other.Falling?0:Smooth((12-Abs(other.u))/8)*Smooth((36-Abs(gap))/16);
                 double look=(6.5+speed*.38)*(1-.39*obstacle);
                 var ahead=me.stage.At((float)(me.station+1.6+speed*.12));
                 double k=ahead.curvature/Max(.72,1-ahead.curvature*lane);
@@ -223,7 +227,7 @@ namespace Mistline
                 // A shunt can leave a car pointing at the wall. Back away using
                 // the actual transmission, then drive out at full steering lock.
                 gearHold=Max(0,gearHold-H);
-                bool nearby=!other.Finished && gap> -4 && gap<6.6;
+                bool nearby=!other.Finished && !other.Falling && gap> -4 && gap<6.6;
                 bool pinned=Abs(me.u)<1.65 && (Abs(me.yaw)>.65 || Abs(me.lateral)>2.45 || nearby);
                 stuck=pinned?stuck+H:0;
                 if (backing<=0 && gearHold<=0 && stuck>.8)
@@ -254,7 +258,7 @@ namespace Mistline
                 double pace=level==0?.760:level==1?.880:.986;
                 double sector=.026*Sin(me.station*.0074+.63)+.009*Sin(me.station*.0197);
                 pace*=1+preferredSide*sector;
-                double mu=1.15-.36*wetness;
+                double mu=me.stage.IsBayan?me.stage.Grip((float)wetness):1.15-.36*wetness;
                 double sq=44*44;
                 RoadPoint[] points=me.stage.Points;
                 int start=Max(0,(int)((me.station-me.stage.FirstStation)*(points.Length-1)/
@@ -376,7 +380,7 @@ namespace Mistline
 
         internal static bool Resolve(Drive a,Drive b,double wetness)
         {
-            if(Abs(a.station-b.station)>7) return false;
+            if(a.Falling || b.Falling || Abs(a.station-b.station)>7) return false;
             bool collided=false;
             for(int i=0;i<10;i++)
             {
@@ -386,6 +390,7 @@ namespace Mistline
                 Flat push=normal*(depth*.5+.001);
                 a.Displace(push*(-1));
                 b.Displace(push);
+                if(a.Falling||b.Falling)break;
             }
             return collided;
         }

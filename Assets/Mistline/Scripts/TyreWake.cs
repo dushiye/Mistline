@@ -51,10 +51,28 @@ namespace Mistline
             renderer.sortMode=ParticleSystemSortMode.Distance;
             particles.Play();
         }
+        public bool Gravel {get;set;}
         public void Clear()
         {
             budget=0;anchored=false;
             if(particles)particles.Clear();
+        }
+        public void GravelBurst(Vector3 point,Vector3 normal,float wet,float magnitude)
+        {
+            if(!particles||!Gravel)return;
+            if(particles.isPaused)particles.Play();
+            for(int i=0;i<23+25*magnitude;i++)
+            {
+                var drift=new Vector3(Sample()-.5f,Sample()-.35f,Sample()-.5f);
+                var e=new ParticleSystem.EmitParams();
+                e.position=point+normal*.18f+drift*.39f;
+                e.velocity=normal*(.54f+3.8f*Sample())+drift*(1.44f+magnitude*5.52f);
+                e.startLifetime=.48f+.71f*Sample();
+                e.startSize=(.45f+1.51f*Sample())*(.76f+.35f*magnitude);
+                e.startColor=Color.Lerp(new Color(.48f,.354f,.26f,.34f),new Color(.321f,.296f,.279f,.236f),wet);
+                e.rotation=Sample()*360;
+                particles.Emit(e,1);
+            }
         }
         public void Tick(Transform pose,float velocity,float wetness,float brake,float slip,float dt)
         {
@@ -62,7 +80,7 @@ namespace Mistline
             if(dt<=0) { if(particles.isPlaying)particles.Pause();return; }
             if(particles.isPaused) particles.Play();
             float speed=Mathf.Abs(velocity), factor=Mathf.Clamp01((speed-3f)/23f);
-            float strength=Mathf.Clamp01(wetness+slip*.4f);
+            float strength=Mathf.Clamp01((Gravel?Mathf.Lerp(.72f,1f,wetness):wetness)+slip*.4f);
             if(!anchored||(pose.position-previous).sqrMagnitude>64)
             {
                 previous=pose.position;rotation=pose.rotation;anchored=true;
@@ -86,6 +104,14 @@ namespace Mistline
                     e.startColor=Color.Lerp(new Color(.561f,.656f,.703f,alpha),new Color(1,.37f,.319f,alpha),brake*.49f);
                     e.startSize=(.7f+Sample()*1.34f)*(.74f+factor*.64f);
                     e.startLifetime=.24f+Sample()*.51f;
+                    if(Gravel&&wetness<.9f)
+                    {
+                        float dust=1-wetness;
+                        e.startColor=new Color(.61f,.46f,.322f,alpha*(1.12f+.52f*slip));
+                        e.startLifetime*=1+1.43f*dust;
+                        e.startSize*=1+.72f*dust;
+                        e.velocity+=Vector3.up*(.26f+1.08f*slip)+Vector3.right*dust;
+                    }
                     e.rotation=Sample()*360;
                     particles.Emit(e,1);
                 }

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Mistline
 {
-    /// <summary>One race, three surface conditions. The save file is owned by its original weather preset.</summary>
+    /// <summary>Two stages, three weather presets. Each pairing owns its own time and replay files.</summary>
     [DisallowMultipleComponent,DefaultExecutionOrder(-50)]
     public sealed partial class MistlineGame : MonoBehaviour
     {
@@ -29,7 +29,10 @@ namespace Mistline
         public float SplitEnd {get;private set;}
         public int PaintIndex {get;private set;}
         public int SiteIndex {get;private set;}
-        public Lookouts.Site CurrentSite=>Lookouts.Places[SiteIndex];
+        public bool Bayan {get;private set;}
+        public string CourseName=>Bayan?"巴音布鲁克":"雾岭峠";
+        public Lookouts.Site[] Sites=>Bayan?Lookouts.Grassland:Lookouts.Places;
+        public Lookouts.Site CurrentSite=>Sites[SiteIndex];
         public bool Touring {get;private set;}
         public bool InPractice => practiceStart>=0;
         public float TourTime {get;private set;}
@@ -54,7 +57,11 @@ namespace Mistline
         public int TreeCount => forest==null ? 0:forest.PlacedInstances;
 
         GamePhase resume=GamePhase.Drive,photoFrom=GamePhase.Drive;
-        readonly RunBook[] times=new RunBook[3];
+        readonly RunBook[] times=new RunBook[6];
+        readonly int[] presets={0,2};
+        Cascade falls;
+        int lastRescue, lastRock;
+        bool wasFalling;
         Mountain mountain;
         Forest forest;
         MistlineHUD hud;
@@ -101,12 +108,51 @@ namespace Mistline
             Quality=IsTesting?1:Mathf.Clamp(PlayerPrefs.GetInt("mistline.quality",1),0,2);
             DuelLevel=IsTesting?1:Mathf.Clamp(PlayerPrefs.GetInt("mistline.duel",1),0,2);
             SoundOff=IsTesting||PlayerPrefs.GetInt("mistline.mute",0)==1;
-            Weather=new Conditions();
+            Bayan=IsTesting?Cli("-mistlineCourse")=="bayan":PlayerPrefs.GetInt("mistline.course",1)==1;
+            Weather=new Conditions(presets[Bayan?1:0]);
         }
 
         IEnumerator Start()
         {
             yield return null;
+            yield return LoadWorld();
+            if(IsTesting&&Error==null)StartCoroutine(new RuntimeCheck(this).Run());
+        }
+
+        public void ChangeStage()
+        {
+            if(Phase!=GamePhase.Start)return;
+            Phase=GamePhase.Loading;
+            LoadProgress=0;
+            presets[Bayan?1:0]=Weather.Index;
+            Bayan=!Bayan;
+            Weather=new Conditions(presets[Bayan?1:0]);
+            SiteIndex=0;
+            TestView="";
+            HideOpponent();
+            Match=null;
+            StartCoroutine(ReplaceStage());
+        }
+
+        IEnumerator ReplaceStage()
+        {
+            yield return null;
+            // Keep the car, paint, audio and controls. Drop only the outgoing world.
+            // Wait a frame so materials, meshes and buffered instancing draws can expire.
+            Lens.DetachWorld();
+            if(forest)Destroy(forest.gameObject);
+            if(falls)Destroy(falls.gameObject);
+            falls=null;forest=null;
+            mountain.Dispose();
+            mountain=null;
+            yield return null;
+            yield return Resources.UnloadUnusedAssets();
+            yield return LoadWorld();
+            if(!IsTesting && Error==null)PlayerPrefs.SetInt("mistline.course",Bayan?1:0);
+        }
+
+        IEnumerator LoadWorld()
+        {
             var factory=Prepare();
             while(true)
             {
@@ -126,15 +172,15 @@ namespace Mistline
                 yield return step;
             }
             Home();
-            if(IsTesting)StartCoroutine(new RuntimeCheck(this).Run());
+
         }
         IEnumerator Prepare()
         {
-            Route=Stage.Load();
+            Route=Stage.Load(Bayan);
             Car=new Drive(Route,Book());
             LoadProgress=.13f;
             yield return null;
-            mountain=new Mountain(transform);
+            mountain=new Mountain(transform,Route);
             mountain.SetWeather(Weather.Wet,Weather.Rain);
             Rig=new CameraRig(View,Route,mountain);
             LoadProgress=.31f;
@@ -142,14 +188,19 @@ namespace Mistline
             mountain.LoadGeometry();
             LoadProgress=.63f;
             yield return null;
-            forest=new GameObject("Silver fir • groundcover").AddComponent<Forest>();
-            forest.transform.SetParent(transform,false);
-            forest.Build(Route,mountain,View.transform);
-            var falls=new GameObject("Silver cascade • 2.113 km").AddComponent<Cascade>();
-            falls.transform.SetParent(transform,false);
-            falls.Build(Route,mountain);
+            if(!Bayan)
+            {
+                forest=new GameObject("Silver fir • groundcover").AddComponent<Forest>();
+                forest.transform.SetParent(transform,false);
+                forest.Build(Route,mountain,View.transform);
+                falls=new GameObject("Silver cascade • 2.113 km").AddComponent<Cascade>();
+                falls.transform.SetParent(transform,false);
+                falls.Build(Route,mountain);
+            }
             LoadProgress=.79f;
             yield return null;
+            if(!model)
+            {
             model=new GameObject("Aster GT-07"){layer=Mountain.CarLayer}.transform;
             model.SetParent(transform,false);
             visual=model.gameObject.AddComponent<CarVisual>();
@@ -165,6 +216,11 @@ namespace Mistline
             motor.Mute(SoundOff);
             Lens=View.gameObject.AddComponent<MistLens>();
             Lens.Build(forest);
+            }
+            Lens.AttachWorld(forest,mountain.Grass,Bayan);
+            motor.Gravel=Bayan;
+            wake.Gravel=Bayan;
+            if(otherWake)otherWake.Gravel=Bayan;
             SetQuality(Quality,false);
             LoadProgress=1;
             Debug.Log($"Mistline / {Route.Length:F2}m / {Route.Turns.Length} turns / {mountain.TriangleCount} baked triangles / {TreeCount} forest instances / {SystemInfo.graphicsDeviceName}");
@@ -172,8 +228,8 @@ namespace Mistline
         }
         RunBook Book()
         {
-            int i=Weather.Index;
-            if(times[i]==null)times[i]=new RunBook(Route, IsTesting ? null:Weather.SaveFolder);
+            int i=Weather.Index+(Bayan?3:0);
+            if(times[i]==null)times[i]=new RunBook(Route,IsTesting?null:Weather.ForCourse(Bayan));
             return times[i];
         }
         public void Home()
@@ -185,12 +241,12 @@ namespace Mistline
             Rig.Cut();
             wake.Clear();ghost.Hide();
             throttle=0;Clock=5.67f;Countdown=0;
-            if(Lens)Lens.Exposure=.895f;
+            if(Lens)Lens.Exposure=Bayan?.953f:.895f;
             Present(0);
         }
         public void Explore(int offset=0)
         {
-            int n=Lookouts.Places.Length;
+            int n=Sites.Length;
             SiteIndex=(SiteIndex+n+offset)%n;
             Phase=GamePhase.Lookout;KeysShown=false;TourTime=0;
             DriverAid=false;throttle=0;Message="";
@@ -211,7 +267,7 @@ namespace Mistline
             practiceStart=station;Touring=false;Cinema=false;TestLens=-1;
             Phase=GamePhase.Countdown;Countdown=3.02f;DriverAid=auto;
             KeysShown=false;HideHud=false;throttle=0;latestHit=LastGate=0;
-            finishSeconds=0;
+            finishSeconds=0;lastRescue=lastRock=0;wasFalling=false;
             Car.Restart(Book());wake.Clear();ghost.Hide();Rig.Cut();
             if(Versus)ResetDuel();
             if(auto)Car.Disqualify();
@@ -259,7 +315,7 @@ namespace Mistline
         public void SetQuality(int value,bool save=true)
         {
             Quality=(value%3+3)%3;
-            Lens.Configure(Quality);mountain.SetQuality(Quality);forest.SetQuality(Quality);
+            Lens.Configure(Quality);mountain.SetQuality(Quality);if(forest)forest.SetQuality(Quality);
             if(save && !IsTesting)PlayerPrefs.SetInt("mistline.quality",Quality);
             if(save)Notify("画质   "+Conditions.QualityTitle[Quality]);
         }
@@ -281,7 +337,7 @@ namespace Mistline
             if(Phase==GamePhase.Start||Phase==GamePhase.Finish){Begin(true);return;}
             if(Phase==GamePhase.Drive||Phase==GamePhase.Countdown)
             {
-                DriverAid=!DriverAid;Car.Disqualify();
+                DriverAid=!DriverAid;Car.KeyboardSteering=false;Car.Disqualify();
                 if(!DriverAid&&Cinema){Cinema=false;HideHud=false;Rig.Cut();}
                 Notify(DriverAid?"自动驾驶  /  T 接管":Versus?"已接管车辆":"已接管  /  本次仅练习");
             }
@@ -299,6 +355,13 @@ namespace Mistline
             if(Versus){Versus=false;HideOpponent();}
             lastLap=last;Phase=GamePhase.Playback;KeysShown=false;HideHud=false;DriverAid=false;Cinema=false;TestLens=-1;
             PlaybackTime=0;ReplayGear=1;Rig.Cut();wake.Clear();ghost.Hide();
+            PlaybackTick(0);
+        }
+        public void SeekReplay(float seconds)
+        {
+            if(Phase!=GamePhase.Playback)return;
+            PlaybackTime=Mathf.Clamp(seconds,0,PlaybackTotal);
+            wake.Clear();Rig.Cut();
             PlaybackTick(0);
         }
         void PlaybackTick(float dt)
@@ -404,7 +467,8 @@ namespace Mistline
             }
             if(Phase==GamePhase.Start)
             {
-                if(Enter||Down(KeyCode.JoystickButton0))Begin(false);
+                if(Down(KeyCode.LeftArrow)||Down(KeyCode.RightArrow)||Down(KeyCode.A)||Down(KeyCode.D)||Down(KeyCode.JoystickButton4)||Down(KeyCode.JoystickButton5))ChangeStage();
+                else if(Enter||Down(KeyCode.JoystickButton0))Begin(false);
                 else if(Down(KeyCode.X))ChooseDuel();
                 else if(Down(KeyCode.Tab)){Explore();return;}
                 else if(Down(KeyCode.T))Begin(true);
@@ -449,8 +513,7 @@ namespace Mistline
                 if(Down(KeyCode.B))Home();
                 else if(Down(KeyCode.LeftArrow)||Down(KeyCode.RightArrow))
                 {
-                    PlaybackTime=Mathf.Clamp(PlaybackTime+(Down(KeyCode.LeftArrow)?-10:10),0,PlaybackTotal);
-                    wake.Clear();Rig.Cut();
+                    SeekReplay(PlaybackTime+(Down(KeyCode.LeftArrow)?-10:10));
                 }
                 return;
             }
@@ -471,6 +534,7 @@ namespace Mistline
             fpsAccum+=Time.unscaledDeltaTime;fpsCount++;
             if(fpsAccum>=.49f){LiveFPS=fpsCount/fpsAccum;fpsCount=0;fpsAccum=0;}
             if(!IsTesting)Controls();
+            if(Phase==GamePhase.Loading)return;
             bool mouse=UsePointer||Phase==GamePhase.Photo;
             if(!IsTesting&&Cursor.visible!=mouse)Cursor.visible=mouse;
             if(Phase!=GamePhase.Pause&&Phase!=GamePhase.Photo)Clock+=dt;
@@ -490,11 +554,18 @@ namespace Mistline
             {
                 throttle=Held(KeyCode.W)||Held(KeyCode.UpArrow)||Held(KeyCode.JoystickButton0)?1:0;
                 float stop=Held(KeyCode.S)||Held(KeyCode.DownArrow)||Held(KeyCode.JoystickButton1)?1:0;
-                float steer=(Held(KeyCode.D)||Held(KeyCode.RightArrow)?1:0)-(Held(KeyCode.A)||Held(KeyCode.LeftArrow)?1:0);
-                if(steer==0)
+                bool left=Held(KeyCode.A)||Held(KeyCode.LeftArrow);
+                bool right=Held(KeyCode.D)||Held(KeyCode.RightArrow);
+                float steer=0;
+                if(left||right)
+                {
+                    Car.KeyboardSteering=true;
+                    steer=left==right?0:(right?1:-1);
+                }
+                else
                 {
                     float axis=Input.GetAxisRaw("Horizontal");
-                    if(Mathf.Abs(axis)>.11f)steer=axis;
+                    if(Mathf.Abs(axis)>.11f){Car.KeyboardSteering=false;steer=axis;}
                 }
                 bool hand=Held(KeyCode.Space)||Held(KeyCode.JoystickButton2);
                 int ticks=IsTesting?TestSteps:1;
@@ -502,7 +573,9 @@ namespace Mistline
                 {
                     if(IsTesting && !DriverAid)
                     {
+                        Car.KeyboardSteering=false;
                         RuntimeCheck.Trial(Route,Car,out throttle,out stop,out steer);
+                        if(TestCliffExit){throttle=1;stop=0;steer=1;Car.KeyboardSteering=true;}
                         hand=false;
                     }
                     if(Versus)Match.Step(IsTesting?TestDt:dt,throttle,stop,steer,hand,Weather.Wet,DriverAid);
@@ -515,10 +588,29 @@ namespace Mistline
                     Gap=!Versus&&Car.Book.HasBest?Car.Splits[LastGate-1]-Car.Book.BestSplits[LastGate-1]:0f;
                     if(!Car.Finished)motor.Cue("gate");
                 }
+                if(Car.Falling)
+                {
+                    if(!wasFalling)
+                    {
+                        Rig.Cut();lastRock=0;Message="";
+                        wake.GravelBurst(Car.Position,Car.Road.up,Weather.Wet,.43f);
+                    }
+                    if(Car.RockImpacts!=lastRock)
+                    {
+                        lastRock=Car.RockImpacts;motor.Cue("impact");
+                        wake.GravelBurst(Car.RockPoint,Car.RockNormal,Weather.Wet,Car.Impact01);
+                    }
+                }
+                if(Car.Resets!=lastRescue)
+                {
+                    lastRescue=Car.Resets;
+                    if(wasFalling){Rig.Cut();wake.Clear();Notify(Versus?"已返回赛道":"已返回赛道    +3.00 s");}
+                }
+                wasFalling=Car.Falling;
                 if(Car.Hits>latestHit)
                 {
                     latestHit=Car.Hits;
-                    if(!Cinema)Notify(Versus?"擦碰护栏":"擦碰护栏   +"+Car.Penalty.ToString("0.00")+" s  累计");
+                    if(!Cinema)Notify((Bayan?"擦碰路缘":"擦碰护栏")+(Versus?"":"   +"+Car.Penalty.ToString("0.00")+" s  累计"));
                 }
                 if(Versus&&Match.Contacts>pairTouches)
                 {
@@ -531,6 +623,7 @@ namespace Mistline
             else throttle=0;
             Present(dt);
         }
+        internal bool TestCliffExit { get; set; }
         public int TestSteps {get;set;}=1;
         public float TestDt {get;set;}=1f/60;
         public string TestView {get;set;}="";
@@ -555,8 +648,9 @@ namespace Mistline
             {
                 DuelLevel=Mathf.Clamp(challenger,0,2);TestDuel();
             }
-            else TestStart();
-            if(lens==13)Rig.Choose(4);
+            else TestStart(lens!=15);
+            if(lens==15)Rig.Choose(0);
+            else if(lens==13)Rig.Choose(4);
             else if(lens>=4)TestLens=lens;
             else if(lens<0)SwitchFilm();
             else Rig.Choose(lens);
@@ -564,6 +658,11 @@ namespace Mistline
             {
                 if(i>24000)throw new InvalidOperationException("Automated vehicle stalled during seek");
                 if(Versus)Match.Step(1f/30f,0f,0f,0f,false,Weather.Wet,true);
+                else if(lens==15)
+                {
+                    RuntimeCheck.Trial(Route,Car,out float gas,out float brake,out float steer);
+                    Car.Step(1f/30f,gas,brake,steer,false,Weather.Wet);
+                }
                 else Car.Step(1f/30f,0f,0f,0f,false,Weather.Wet,true);
             }
             LastGate=Car.PassedGates;SplitEnd=0;Clock+=Car.Elapsed;
@@ -591,6 +690,13 @@ namespace Mistline
             }
             bool landscape=Phase==GamePhase.Lookout||(Phase==GamePhase.Photo&&photoFrom==GamePhase.Lookout);
             var site=CurrentSite;
+            bool showroom=Bayan&&(Phase==GamePhase.Start||Phase==GamePhase.Photo&&photoFrom==GamePhase.Start);
+            if(showroom)
+            {
+                road=Route.At(3264);
+                position=road.Offset(.49f,.009f);
+                rotation=Quaternion.LookRotation(road.forward,road.up);
+            }
             if(phasePreview||landscape)
             {
                 road=Route.At(phasePreview?TestStation:site.station);
@@ -606,6 +712,7 @@ namespace Mistline
             if(Phase==GamePhase.Drive&&!DriverAid&&Car.Ranked&&GhostEnabled&&Car.Book.TryGhost(Car.Elapsed,out var pace))
                 ghost.Pose(pace,position);
             else ghost.Hide();
+            bool airborne=playback?PlaySample.falling:Car.Falling;
             if(phasePreview&&TestView=="seat")Rig.Cabin(model);
             else if(phasePreview)Lookouts.Frame(Rig,road,TestView);
             else if(Phase==GamePhase.Lookout)Lookouts.Frame(Rig,road,site.view,Touring?Mathf.Sin(TourTime*.294f):0f);
@@ -619,9 +726,11 @@ namespace Mistline
                 Rig.Frame(position-model.forward*5.96f+model.right*(2.19f+.58f*Mathf.Sin(finishSeconds*.37f))+Vector3.up*1.57f,
                     target-model.right*side,Vector3.up,Versus?44f:40f);
             }
+            else if(airborne&&rolling)Rig.ChaseFall(model,road);
             else if((Cinema||IsTesting&&TestLens>=4)&&rolling&&(!Held(KeyCode.V)||IsTesting))
             {
-                if(Versus&&TestLens<4)FilmDuel(position,road,speed);
+                if(Bayan)BayanCinema(position,road,speed);
+                else if(Versus&&TestLens<4)FilmDuel(position,road,speed);
                 else DrivingCinema.Present(Rig,Route,road,position,TestLens>=4?TestLens:DrivingCinema.At(road.s),speed);
             }
             else if(Phase!=GamePhase.Pause)
@@ -634,12 +743,13 @@ namespace Mistline
             mountain.Cull(eye);
             float focus=Route.Nearest(eye,out float offset);
             RoadPoint canopy=Route.At(focus);
-            float roof=Mathf.Abs(offset)<canopy.halfWidth+1.42f&&eye.y<canopy.pos.y+5.4f?
+            float roof=!Bayan&&Mathf.Abs(offset)<canopy.halfWidth+1.42f&&eye.y<canopy.pos.y+5.4f?
                 CameraRig.Shelter(focus):0f;
             float phase=visual.SetCabin(Rig.Inside,steer,speed,dialGear,playback?Drive.RpmAt(speed,dialGear):Car.Rpm,
                 Weather.Rain,Clock,Lens.Droplets?Weather.Rain*(1-roof*.965f):0);
-            Lens.Frame(position,model.forward,road.up,brake,speed,Weather.Wet,Weather.Rain,Weather.Rain*(1-roof),Clock);
-            wake.Tick(model,speed,Weather.Wet,brake,Car.Slip01,rolling?dt:0);
+            Lens.IsAirborne=airborne;
+            Lens.Frame(position,model.forward,airborne?model.up:road.up,brake,speed,Weather.Wet,Weather.Rain,Weather.Rain*(1-roof),Clock);
+            wake.Tick(model,airborne?0:speed,Weather.Wet,brake,Car.Slip01,rolling?dt:0);
             float rain=Weather.Rain*(1f-roof*.74f);
             PresentOther(frozen,rolling,dt,rain);
             motor.Cabin(Rig.Inside,Weather.Rain,phase,frozen,dt);

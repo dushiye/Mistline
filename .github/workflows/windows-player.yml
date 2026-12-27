@@ -2,8 +2,13 @@ name: Windows release check
 on:
   workflow_dispatch:
     inputs:
+      full_bayan:
+        description: Also drive the gravel stage, check a crash, recover and replay
+        required: false
+        type: boolean
+        default: false
       duel:
-        description: Also run the full automated two-car race test
+        description: Also run the full two-car race check on Wuling
         required: false
         type: boolean
         default: false
@@ -12,29 +17,36 @@ permissions: {}
 
 jobs:
   play:
+    name: ${{ matrix.course }} on Windows x64
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        course: [Bayanbulak, Wuling]
     steps:
       - name: Verify and unpack the public Windows x64 player
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.0.0/Mistline-1.0.0-Windows-x64.zip'
+          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.1.0/Mistline-1.1.0-Windows-x64.zip'
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne '034b3b02941c741110a5f73e986cdb4ebb11c95c1ac5a7409bab60f1891d1ffa') { throw 'Unexpected Windows SHA-256' }
+          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne 'd79f9c019eb2f42b705a15dbd825ddeb680496d55be38e185442c5acb48ba624') { throw 'Unexpected Windows SHA-256' }
           Expand-Archive -LiteralPath game.zip -DestinationPath .
-          foreach ($file in 'Mistline.exe', 'UnityPlayer.dll', 'Mistline_Data/Managed/Assembly-CSharp.dll', 'Mistline_Data/StreamingAssets/Credits.txt', 'START-HERE.txt') {
+          foreach ($file in 'Mistline.exe', 'UnityPlayer.dll', 'Mistline_Data/Managed/Assembly-CSharp.dll', 'Mistline_Data/StreamingAssets/Credits.txt', 'Mistline_Data/data.unity3d', 'MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll', 'Credits.txt', 'START-HERE.txt') {
             if (!(Test-Path "Mistline/$file")) { throw "Missing $file" }
           }
 
       - name: Run Unity on Direct3D 11 WARP and check rendered frames
         shell: pwsh
         env:
+          COURSE: ${{ matrix.course }}
+          FULL_BAYAN: ${{ inputs.full_bayan }}
           DUEL: ${{ inputs.duel }}
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.Drawing
-          function Test-Player([string]$folder, [string]$mode) {
+          function Test-Player([string]$folder, [string]$mode, [int]$minutes = 17) {
             $out = Join-Path $pwd $folder
             New-Item -ItemType Directory -Path $out | Out-Null
             $argsText = "-force-d3d11 -force-driver-type-warp -screen-fullscreen 0 -screen-width 768 -screen-height 432 -mistlineWidth 768 -logFile `"$out\player.log`" -mistlineCheck `"$out`" $mode"
@@ -42,11 +54,13 @@ jobs:
             $timer = [Diagnostics.Stopwatch]::StartNew()
             while (!$game.WaitForExit(30000)) {
               if (Test-Path "$out/player.log") { Get-Content "$out/player.log" -Tail 3 }
-              if ($timer.Elapsed.TotalMinutes -gt 18) { $game.Kill(); throw "Timed out during $folder" }
+              if ($timer.Elapsed.TotalMinutes -gt $minutes) { $game.Kill(); throw "Timed out during $folder" }
             }
             if (Test-Path "$out/player.log") { Get-Content "$out/player.log" | Select-String 'Renderer:|Direct3D|MIST_TEST|Exception|[Ee]rror' }
             if ($game.ExitCode -ne 0) { Get-Content "$out/player.log" -Tail 35; throw "Exit code $($game.ExitCode)" }
-            if ((Get-Content "$out/report.txt" -Tail 1) -ne 'PASS') { throw "$folder did not pass" }
+            $report = Get-Content "$out/report.txt" -Raw
+            if (!$report.TrimEnd().EndsWith('PASS')) { throw "$folder did not pass" }
+            if ($folder -eq 'cliff' -and ($report -notmatch 'Cliff at' -or $report -notmatch 'Full input trial')) { throw 'Missing crash or replay checks' }
             $shots = @(Get-ChildItem "$out/*.png")
             if ($shots.Count -lt 2) { throw 'No camera pair captured' }
             foreach ($shot in $shots) {
@@ -66,6 +80,12 @@ jobs:
               } finally { $frame.Dispose() }
             }
           }
-          Test-Player 'views' '-mistlineScout 633:vista,2090:seat'
-          if ($env:DUEL -eq 'true') { Test-Player 'duel' '-mistlineDuel 1' }
-
+          if ($env:COURSE -eq 'Bayanbulak') {
+            Test-Player 'views' '-mistlineCourse bayan -mistlineScout 3278:rim:2,3198:seat:0'
+            if ($env:FULL_BAYAN -eq 'true') {
+              Test-Player 'cliff' '-mistlineCourse bayan' 78
+            }
+          } else {
+            Test-Player 'views' '-mistlineScout 633:vista,2090:seat'
+            if ($env:DUEL -eq 'true') { Test-Player 'duel' '-mistlineDuel 1' 78 }
+          }

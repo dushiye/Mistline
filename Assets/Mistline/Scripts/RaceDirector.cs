@@ -28,13 +28,14 @@ namespace Mistline
         {
             if(Match!=null)return;
             Match=new Duel(Route,Car);
+            if(otherVisual)return;
             opponent=new GameObject("Aster GT-12 • challenger"){layer=Mountain.CarLayer}.transform;
             opponent.SetParent(transform,false);
             otherVisual=opponent.gameObject.AddComponent<RivalVisual>();
             otherVisual.Build(visual);
             otherWake=new GameObject("Tyre spray • challenger").AddComponent<TyreWake>();
             otherWake.transform.SetParent(transform,false);
-            otherWake.Build();
+            otherWake.Build();otherWake.Gravel=Bayan;
             otherSound=new PassByAudio(opponent);
         }
         void HideOpponent()
@@ -99,7 +100,7 @@ namespace Mistline
             bool end=Phase==GamePhase.Finish || Phase==GamePhase.Photo&&photoFrom==GamePhase.Finish;
             var q=c.Road;var p=c.Position;var rot=c.Rotation;
             float brake=c.Brake01,steer=c.SteerDegrees,speed=c.Speed;
-            if(c.Finished||end)
+            if((c.Finished||end)&&!c.Falling)
             {
                 if(!frozen)otherFinishSeconds+=dt;
                 Coast(c,otherFinishSeconds,true,out q,out p,out rot,out speed,out brake,out steer);
@@ -113,7 +114,8 @@ namespace Mistline
             if(range<137f)
             {
                 Lens.Secondary(opponent,q.up,brake);
-                otherWake.Tick(opponent,speed,Weather.Wet,brake,c.Slip01,step);
+                if(c.Falling)otherWake.Clear();
+                else otherWake.Tick(opponent,speed,Weather.Wet,brake,c.Slip01,step);
             }
             else
             {
@@ -121,6 +123,45 @@ namespace Mistline
                 Lens.Secondary(null,Vector3.up,0);
             }
             otherSound.Frame(c,speed,range,rain,dt,SoundOff,frozen||Phase==GamePhase.DuelEntry,end);
+        }
+        void BayanCinema(Vector3 position,RoadPoint q,float velocity)
+        {
+            float s=q.s, beat=Mathf.Sin(s*.018f);
+            bool rim=Route.OpenRight(s);
+            int cycle=IsTesting&&TestLens>=4&&TestLens<=12 ? TestLens-4 : (int)(s/119)%7;
+            Vector3 subject=position+q.up*.72f;
+            float widen=0;
+            if(Versus&&!Match.Rival.Falling)
+            {
+                float gap=Match.Rival.Distance-s;
+                float near=Mathf.InverseLerp(19,4,Mathf.Abs(gap));
+                subject=Vector3.Lerp(subject,Match.Rival.Position+q.up*.72f,near*.43f);
+                widen=near*(2.42f+.32f*Mathf.Abs(gap));
+            }
+            if(cycle==7||cycle==8)
+            {
+                var air=Route.At(s-(cycle==7?13:30));
+                Vector3 eye=air.Offset(cycle==7?-5.8f:3.4f,cycle==7?8f:47f);
+                eye.y=Mathf.Max(eye.y,mountain.Height(eye.x,eye.z)+3.5f);
+                Rig.Frame(eye,subject+q.forward*(cycle==7?6:21)+q.right*(cycle==7?5:20),Vector3.up,cycle==7?51:54);
+            }
+            else if(cycle==3||cycle==6 && rim)
+            {
+                var air=Route.At(s-18-widen);
+                Vector3 eye=air.Offset(rim?25.21f+beat*9:6,cycle==6?14:33);
+                eye.y=Mathf.Max(eye.y,mountain.Height(eye.x,eye.z)+5);
+                Rig.Frame(eye,subject+q.forward*6,Vector3.up,47f);
+            }
+            else if(cycle==1)
+                Rig.Frame(Route.At(s+6.4f+widen).Offset(-1.84f+beat*.26f,1.31f),subject,Vector3.up,41.5f);
+            else if(cycle==5&&rim)
+                Rig.Frame(Route.At(s-9.23f-widen).Offset(10.46f+beat*2.37f,2.8f),subject+q.forward*2.9f,Vector3.up,44);
+            else
+            {
+                var behind=Route.At(s-6.61f-.9f*beat-widen);
+                float x=cycle==2||cycle==4?-2.36f:1.92f;
+                Rig.Frame(behind.Offset(x+.21f*beat,cycle==4?3.65f:1.49f+widen*.2f),subject+q.forward*.92f+q.right*(cycle==4?1.68f:0),Vector3.up,43f);
+            }
         }
         void FilmDuel(Vector3 position,RoadPoint q,float velocity)
         {

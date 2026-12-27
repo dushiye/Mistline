@@ -5,6 +5,7 @@
 // slices, keeping foreground needles, cable stays and tail lamps in focus.
 sampler2D _MLHeight, _MLNoise, _MLMistField;
 float4 _MLMistEye, _MLMistRight, _MLMistUp, _MLMistForward;
+float _MLSteppe;
 float mistSquare(float x){return x*x;}
 float mistAt(float3 p, float t)
 {
@@ -20,6 +21,10 @@ float mistAt(float3 p, float t)
     float2 cloud=tex2Dlod(_MLNoise,float4(a,0,1.26)).rg;
     float2 swirls=tex2Dlod(_MLNoise,float4(b,0,2.51)).gr;
     float drift=.51*cloud.y+.29*cloud.x+.20*swirls.x;
+    if(_MLSteppe>.5){
+        float group=smoothstep(.313,.729,drift+.048*sin(p.y*.12+t*.15));
+        return .108+group*(.47+.38*exp2(-mistSquare((p.y-315.-114.*cloud.r)/52.)));
+    }
     float lo=2.46+cloud.x*6.54+4.4*(swirls.y-.5);
     float depth=6.7+cloud.y*9.1;
     float veil=exp2(-mistSquare((h-lo)/depth));

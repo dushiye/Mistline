@@ -26,12 +26,13 @@ namespace Mistline
         readonly AudioSource[] voices = new AudioSource[6];
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
         GameObject rig;
+        public bool Gravel {get;set;}
         AudioSource rill,wiper;
         float cabinDamping;
         bool glassSeated;
         public static readonly Vector3 CascadePool=new Vector3(-183.59f,188.75f,311.47f);
         int nextVoice, previousGear, hits;
-        float load, speed, rev = 980, slip, wet, grit, shift, impact, ignition;
+        float load, speed, rev = 980, slip, wet, grit, shift, impact, ignition, airborne;
         bool paused, muted;
 
         public void Build()
@@ -113,7 +114,7 @@ namespace Mistline
             {
                 case "start":
                     previousGear = hits = 0;
-                    load = speed = slip = wet = grit = shift = impact = 0f;
+                    load = speed = slip = wet = grit = shift = impact = airborne = 0f;
                     rev = 980f;
                     ignition = 1.15f;
                     foreach (var voice in voices) voice.Stop();
@@ -179,19 +180,19 @@ namespace Mistline
         public void Tick(Drive car, float throttle01, float rain01, bool paused, float dt)
         {
             if (car == null) return;
-            Frame(car.Finished, car.Speed, car.Rpm, car.Gear, car.Slip01, car.OffRoad,
-                  car.Hits, car.Impact01, car.Lateral, car.SteerDegrees, throttle01, rain01, paused, dt);
+            Frame(car.Finished, car.Falling ? car.Velocity.magnitude : car.Speed, car.Rpm, car.Gear, car.Slip01, car.OffRoad,
+                  car.Hits, car.Impact01, car.Lateral, car.SteerDegrees, throttle01, rain01, paused, dt, car.Falling);
         }
 
         public void Replay(GhostFrame key, int gear, float gas, float rain01, bool paused, float dt)
         {
-            Frame(false, key.speed, Drive.RpmAt(key.speed,gear), gear, 0, false,
-                  0, 0, key.lateral, key.steerDegrees, gas, rain01, paused, dt);
+            Frame(false, key.speed, key.falling ? 1080 : Drive.RpmAt(key.speed,gear), gear, 0, false,
+                  0, 0, key.lateral, key.steerDegrees, gas, rain01, paused, dt, key.falling);
         }
 
         void Frame(bool finished, float speedMs, float rpmInput, int gear, float slipInput, bool offRoad,
                    int hitsNow, float severityInput, float lateral, float steering, float throttle01,
-                   float rain01, bool paused, float dt)
+                   float rain01, bool paused, float dt, bool flying)
         {
             if (!rig) Build();
             if (this.paused != paused)
@@ -241,7 +242,8 @@ namespace Mistline
             float high = Sat((rev - 960f) / 6150f);
             float v = Sat(speed / 44f);
             float rolling = Mathf.Sqrt(v);
-            float moving = Sat(speed / 4f);
+            airborne = Slew(airborne, flying ? 1f : 0f, 18f, dt);
+            float moving = Sat(speed / 4f) * (1f-airborne);
             float pressure = load * (1f - .65f * Sat(shift * 8f));
             float start = Sat((.84f - ignition) / .48f);
             float gain = (.194f + .132f * high + .226f * pressure) * start * (1f - .29f * Sat(impact * 5f));
@@ -257,12 +259,12 @@ namespace Mistline
             }
             Mix(6, start * pressure * (.034f + .098f * high), .65f + high * .61f);
             Mix(7, moving * (.055f + .128f * rolling + .11f * grit), .63f + .61f * rolling + .12f * grit);
-            Mix(8, moving * wet * (.021f + .157f * rolling), .83f + .30f * rolling);
+            Mix(8, moving * (Gravel?.48f+.52f*wet:wet) * (.021f + .157f * rolling), .83f + .30f * rolling);
             Mix(9, slip * (.24f - .05f * wet), .75f + .24f * rolling + .10f * slip,
                 -.21f * Mathf.Clamp(steering / 12f, -1f, 1f));
             Mix(10, wet * (.184f - .064f * rolling), 1f);
-            if(rill)rill.volume=(.177f+.121f*wet)*(1f-.53f*cabinDamping);
-            Mix(11, .112f + .119f * v * v, .94f + .135f * v);
+            if(rill)rill.volume=Gravel?0:(.177f+.121f*wet)*(1f-.53f*cabinDamping);
+            Mix(11, .112f + (.119f + .132f * airborne) * v * v, .94f + .135f * v);
         }
 
         void OnDisable()

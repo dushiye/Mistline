@@ -45,6 +45,14 @@ namespace Mistline
         }
         public void Menu(Transform car,float t)
         {
+            if(stage.IsBayan)
+            {
+                float sway=.44f*Mathf.Sin(.221f*t);
+                Vector3 targetB=car.position+car.forward*.88f+Vector3.up*1.05f-car.right*(1.43f*camera.aspect/1.778f);
+                Vector3 eyeB=car.position-car.forward*(6.88f+.26f*sway)-car.right*(2.54f+sway)+Vector3.up*(1.98f+.117f*Mathf.Sin(.25f*t));
+                Frame(eyeB,targetB,Vector3.up,42f);
+                return;
+            }
             Vector3 shoulder = car.right;
             Vector3 front=car.forward;
             Vector3 point=car.position;
@@ -53,6 +61,24 @@ namespace Mistline
             Vector3 eye=point-front*(5.79f+spin)+shoulder*(2.26f-.65f*spin)+Vector3.up*(1.51f+.13f*Mathf.Sin(t*.26f));
             Vector3 target=point+front*.25f+Vector3.up*.82f-shoulder*(1.448f*camera.aspect/1.77778f);
             Frame(eye,target,Vector3.up,38.4f);
+        }
+        // An exterior safety cut keeps a level horizon, even during a cockpit crash.
+        // Track the moving centre of mass from the valley side, never from inside the bank.
+        public void ChaseFall(Transform car,RoadPoint takeoff)
+        {
+            Vector3 body=car.position+car.up*.566f;
+            float drop=Mathf.Max(0,takeoff.pos.y-body.y);
+            float d=Mathf.Clamp01(drop*.059f);
+            var eye=body+Vector3.up*(3.7f+d*2.48f)-takeoff.forward*(6.23f+3.48f*d)+takeoff.right*(4.63f+3.76f*d);
+            for(int i=1;i<=8;i++)
+            {
+                float t=i*.125f;
+                Vector3 sample=body+(eye-body)*t;
+                float floor=mountain.Height(sample.x,sample.z)+.36f;
+                if(floor>sample.y)eye.y+=(floor-sample.y)/t;
+            }
+            Frame(eye,body+takeoff.forward*.46f,Vector3.up,47.4f);
+            Cut();
         }
         public void EnterPhoto()
         {
@@ -83,7 +109,7 @@ namespace Mistline
             float yaw=photoYaw*Mathf.Deg2Rad,pitch=elevation*Mathf.Deg2Rad;
             Vector3 heading=Vector3.ProjectOnPlane(car.forward,Vector3.up).normalized;
             Vector3 bearing=Vector3.Cross(Vector3.up,heading)*Mathf.Sin(yaw)-heading*Mathf.Cos(yaw);
-            bool inside=InGallery(road.s,1.25f);
+            bool inside=!stage.IsBayan&&InGallery(road.s,1.25f);
             Vector3 target=car.position+Vector3.up*(inside?Mathf.Min(vertical,2.65f):vertical);
             Vector3 eye,up=Vector3.up;
             if(inside)
@@ -150,7 +176,7 @@ namespace Mistline
             // Metal rails, taller reflector studs and masonry shoulders.
             if(edge>.15f&&edge<1.5f)ground=Mathf.Max(ground,deck+1.33f);
             bool arch=Mathf.Min(Mathf.Abs(station),Mathf.Abs(station-stage.Length))<.87f;
-            bool gallery=InGallery(station,1f);
+            bool gallery=!stage.IsBayan&&InGallery(station,1f);
             if(arch||gallery)
             {
                 // Low shots down the clear span remain possible. Raise the ray

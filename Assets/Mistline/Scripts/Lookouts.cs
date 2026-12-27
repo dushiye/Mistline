@@ -26,12 +26,30 @@ namespace Mistline
             new Site("暮色杉道","SILVER FIRS",5038f,"hero"),
             new Site("山顶直道","SUMMIT RUN",5750f,"chase")
         };
+        public static readonly Site[] Grassland={
+            new Site("天山断崖","THE PRECIPICE",3278f,"rim",.75f),
+            new Site("开都河曲","RIVER OF LIGHT",4164f,"kaidu",1.05f),
+            new Site("夏牧场","SUMMER CAMP",1044f,"camp"),
+            new Site("草坡折返","SADDLE TURN",1397f,"aerial"),
+            new Site("上崖入口","THE APPROACH",2762f,"chase"),
+            new Site("碎石发夹弯","SHALE HAIRPIN",4230f,"chase"),
+            new Site("高山牧道","SHEPHERD'S ROAD",4560f,"low"),
+            new Site("雪峰山口","SNOW RIDGE",5410f,"kaidu"),
+            new Site("风口","CROSSWIND",6515f,"aerial"),
+            new Site("河谷长弯","THE MEANDER",6314f,"valley"),
+            new Site("回头坡","THE DESCENT",8660f,"chase"),
+            new Site("冲线直道","FLYING FINISH",9989f,"hero")
+        };
         public static void Frame(CameraRig rig,RoadPoint q,string kind,float slide=0)
         {
             var p=q.pos;var f=q.forward;var r=q.right;var u=q.up;
             p+=r*slide*.34f;
             switch(kind)
             {
+                case "rim":rig.Frame(p-f*10.8f+r*(8.61f+slide)+u*3.06f,p+u*.36f+f*3.65f,Vector3.up,43f);break;
+                case "kaidu":rig.Frame(p-f*5.77f-r*4.8f+u*3.04f,p+r*2.35f+f*1.33f,Vector3.up,53f);break;
+                case "camp":rig.Frame(p-f*8.56f+r*3.57f+u*1.56f,p+u*.64f+f*3.72f-r*2.5f,Vector3.up,45);break;
+                case "summit":rig.Frame(p+u*17.3f-f*21.2f+r*(19+slide*4),p+u*2.2f+f*11.65f,Vector3.up,54);break;
                 case "vista":rig.Frame(new Vector3(217.671f,119.364f,44.230f)+new Vector3(slide*.73f,slide*.21f,0),
                     new Vector3(215.928f,116.784f,24.306f)-Vector3.right*slide*.15f,Vector3.up,45.577f);break;
                 case "spur":rig.Frame(new Vector3(213.436f,127.336f,55.390f)+new Vector3(.81f*slide,.34f*slide,.38f*slide),

@@ -31,5 +31,6 @@ namespace Mistline
             }
         }
         public string SaveFolder => Path.Combine(SaveRoot,"Times",Id[Index]);
+        public string ForCourse(bool bayan) => bayan?Path.Combine(SaveRoot,"Times","bayan",Id[Index]):SaveFolder;
     }
 }

@@ -10,7 +10,7 @@ using Object=UnityEngine.Object;
 
 namespace Mistline
 {
-    public sealed class RuntimeCheck
+    public sealed partial class RuntimeCheck
     {
         readonly MistlineGame game;
         readonly WaitForEndOfFrame end=new WaitForEndOfFrame();
@@ -39,7 +39,7 @@ namespace Mistline
                 MistlineGame.Cli("-mistlineSustain")=="1"?Endurance():
                 !String.IsNullOrEmpty(timing)?Profile(timing):
                 !String.IsNullOrEmpty(scouting)?Scout(scouting):
-                !String.IsNullOrEmpty(MistlineGame.Cli("-mistlineReel")) ? Reel() : Verify();
+                !String.IsNullOrEmpty(MistlineGame.Cli("-mistlineReel")) ? Reel() : game.Bayan?CheckBayan():Verify();
             bool success=true;
             for(;;)
             {
@@ -68,6 +68,7 @@ namespace Mistline
         IEnumerator Endurance()
         {
             game.Home();game.SetQuality(1,false);
+            while(game.Weather.Index!=0)game.CycleWeather();
             game.TestDt=1f/60;game.TestSteps=1;
             game.Rig.Choose(0);game.ChooseDuel();
             int.TryParse(MistlineGame.Cli("-mistlineGate"),out int goal);
@@ -88,7 +89,7 @@ namespace Mistline
                 while(game.Phase==GamePhase.Countdown)yield return end;
             }
             Line($"{SystemInfo.graphicsDeviceName} / {SystemInfo.graphicsDeviceType} / {Screen.width}x{Screen.height} / Unity {Application.unityVersion} / wet / duel / chase + cockpit / Q1 / 60 fps cap");
-            const int capacity=60*520;
+            int capacity=60*(game.Bayan?720:520);
             var elapsed=new double[capacity];
             double t0=Time.realtimeSinceStartupAsDouble,t=t0,window=t0;
             int count=0,gate=game.Car.PassedGates,startFrame=0,slow=0,focus=0,cabin=0;
@@ -125,7 +126,7 @@ namespace Mistline
                 }
             }
             File.WriteAllText(Path.Combine(folder,"segments.csv"),details.ToString());
-            if(goal==0)Require(gate==13&&game.Car.Finished&&game.Phase==GamePhase.Finish&&cabin>3000,"Continuous duel failed");
+            if(goal==0)Require(gate==game.Route.Gates.Length&&game.Car.Finished&&game.Phase==GamePhase.Finish&&cabin>3000,"Continuous duel failed");
             else Require(gate==goal&&count>0,"Did not reach selected gate");
             Array.Sort(elapsed,0,count);
             Line(FormattableString.Invariant($"Duel {MistlineGame.RawTime(game.Car):F3} s. Rendered {count} frames in {t-t0:F3} s. {count/(t-t0):F2} fps. Median {elapsed[count/2]:F2} ms / p95 {elapsed[count*95/100]:F2} ms / p99 {elapsed[count*99/100]:F2} ms. Over 33.33 ms: {slow}. In focus: {focus}. Dashboard and mirror: {cabin}."));
@@ -133,21 +134,24 @@ namespace Mistline
             Capture(goal==0?"finish":"gate-"+goal);
         }
         static bool InCabin(float s)=>(s>400&&s<942)||(s>=1880&&s<2310)||
-                                    (s>3410&&s<3950)||(s>4670&&s<5320);
+                                    (s>3410&&s<3950)||(s>4670&&s<5320)||
+                                    (s>6250&&s<7310)||(s>8370&&s<9350);
         // A warm, moving sample at each location, using the same car, HUD, renderer
         // and frame cap as normal play. No pixel readback inside the timed windows.
         IEnumerator Profile(string levels)
         {
             const int settle=34,frames=120;
+            if(game.Bayan&&MistlineGame.Cli("-mistlineWeather")=="rain")
+                while(game.Weather.Index!=0)game.CycleWeather();
             bool cockpit=MistlineGame.Cli("-mistlineCabin")=="1",two=MistlineGame.Cli("-mistlineTwo")=="1";
-            Line($"{SystemInfo.graphicsDeviceName} / {SystemInfo.graphicsDeviceType} / {Screen.width}x{Screen.height} / Unity {Application.unityVersion} / wet / {(cockpit?"cockpit":"chase")} / {(two?"duel":"solo")} / 60 fps cap");
+            Line($"{SystemInfo.graphicsDeviceName} / {SystemInfo.graphicsDeviceType} / {Screen.width}x{Screen.height} / Unity {Application.unityVersion} / {game.Weather.Label} / {(cockpit?"cockpit":"chase")} / {(two?"duel":"solo")} / 60 fps cap");
             var dt=new double[frames];
             game.TestDt=1f/60;game.TestSteps=1;
             foreach(var token in levels.Split(','))
             {
                 if(!int.TryParse(token,out int quality)||quality<0||quality>2)continue;
                 game.SetQuality(quality,false);
-                foreach(var s in new[]{0,595,1496,2064,3741,4989,5772})
+                foreach(var s in game.Bayan?new[]{5,550,1545,3210,4185,5780,7015,7860,9690}:new[]{0,595,1496,2064,3741,4989,5772})
                 {
                     game.TestSeek(s,cockpit?13:0,two?1:-1);
                     for(int i=0;i<settle;i++)yield return end;
@@ -173,7 +177,7 @@ namespace Mistline
             double angle=Math.Atan2(Vector3.Dot(d.Velocity,d.Road.right),Math.Max(1,Vector3.Dot(d.Velocity,d.Road.forward)));
             double k=stage.At(d.Distance+3f).curvature-.235*angle-.02*d.Lateral;
             double limit=Math.PI/180*(.7+31/(1+Math.Pow(Math.Abs(d.Speed)/9,1.55)));
-            gas=Mathf.Clamp01((12f-d.Speed)*.5f);
+            gas=Mathf.Clamp01(((stage.IsBayan?10.4f:12f)-d.Speed)*.5f);
             stop=0;steer=(float)(Math.Atan(2.883*k)/limit);
         }
         void Capture(string name,bool photo=false,int width=2560)
@@ -448,7 +452,7 @@ namespace Mistline
             {
                 using var events=new StreamWriter(Path.Combine(folder,"drive.csv"));
                 using var bytes=new FileStream(Path.Combine(folder,"drive.rgb"),FileMode.Create,FileAccess.Write);
-                events.WriteLine("frame,run,time,s,d,speed,rpm,gear,brake,slip,gas,rain,quality,gates,finished,rill,pan,lens,vrpm,vspeed,vgas,vdist,vpan,clock,cabin");
+                events.WriteLine("frame,run,time,s,d,speed,rpm,gear,brake,slip,gas,rain,quality,gates,finished,rill,pan,lens,vrpm,vspeed,vgas,vdist,vpan,clock,cabin,gravel,flight,rock,airspeed");
                 foreach(var line in cuts)
                 {
                     if(String.IsNullOrWhiteSpace(line)||line[0]=='#')continue;
@@ -456,13 +460,28 @@ namespace Mistline
                     int station=int.Parse(vals[0]),mode=int.Parse(vals[1]),count=int.Parse(vals[2]);
                     bool hud=vals[3]=="1";
                     Require(!(hud&&canvas),"Select a windowed capture to include the race overlay");
-                    game.TestSeek(station,mode,vals.Length>4?int.Parse(vals[4]):-1);
+                    if(vals.Length>5)
+                    {
+                        game.Home();
+                        int weather=int.Parse(vals[5]);
+                        Require(weather>=0&&weather<Conditions.Id.Length,"Invalid weather index");
+                        while(game.Weather.Index!=weather)game.CycleWeather();
+                    }
+                    game.TestCliffExit=false;
+                    bool depart=game.Bayan&&mode==14;
+                    game.TestSeek(station,depart?0:mode,vals.Length>4?int.Parse(vals[4]):-1);
                     game.SuppressUi=!hud;
                     var c=game.Car;
                     for(int j=-22;j<count;j++)
                     {
                         yield return end;
                         if(j<0)continue;
+                        if(game.Bayan&&j==14&&(depart||mode==15))
+                        {
+                            if(game.DriverAid)game.SwitchDemo();
+                            game.TestCliffExit=true;
+                        }
+                        if(c.Falling)game.TestCliffExit=false;
                         var prev=RenderTexture.active;
                         try
                         {
@@ -472,18 +491,19 @@ namespace Mistline
                         finally{RenderTexture.active=prev;}
                         frame.GetRawTextureData<byte>().CopyTo(raw);
                         bytes.Write(raw,0,raw.Length);
-                        float rain=game.Weather.Rain*(1-CameraRig.Shelter(c.Distance)*.74f);
+                        float rain=game.Weather.Rain*(game.Bayan?1:1-CameraRig.Shelter(c.Distance)*.74f);
                         var eye=game.View.transform;
                         var water=MotorAudio.CascadePool-eye.position;
-                        float rill=Mathf.InverseLerp(62f,7f,water.magnitude);
+                        float rill=game.Bayan?0:Mathf.InverseLerp(62f,7f,water.magnitude);
                         float pan=Vector3.Dot(eye.right,water.normalized);
                         var rival=game.Versus?game.Match.Rival:null;
                         var separation=game.RivalPose-eye.position;
                         float otherPan=Vector3.Dot(eye.right,separation.normalized);
                         float otherRPM=rival==null?0f:rival.Finished||c.Finished?980f:rival.Rpm;
-                        events.WriteLine(FormattableString.Invariant($"{number},{station},{c.Elapsed:F4},{c.Distance:F4},{c.Lateral:F3},{c.Speed:F4},{c.Rpm:F1},{c.Gear},{c.Brake01:F4},{c.Slip01:F4},{game.Gas:F4},{rain:F4},{game.Quality},{c.PassedGates},{(c.Finished?1:0)},{rill:F4},{pan:F4},{mode},{otherRPM:F1},{rival?.Speed??0:F4},{rival?.AppliedThrottle??0:F4},{separation.magnitude:F3},{otherPan:F3},{game.Clock:F5},{(game.Rig.Inside?1:0)}"));
+                        events.WriteLine(FormattableString.Invariant($"{number},{station},{c.Elapsed:F4},{c.Distance:F4},{c.Lateral:F3},{c.Speed:F4},{c.Rpm:F1},{c.Gear},{c.Brake01:F4},{c.Slip01:F4},{game.Gas:F4},{rain:F4},{game.Quality},{c.PassedGates},{(c.Finished?1:0)},{rill:F4},{pan:F4},{mode},{otherRPM:F1},{rival?.Speed??0:F4},{rival?.AppliedThrottle??0:F4},{separation.magnitude:F3},{otherPan:F3},{game.Clock:F5},{(game.Rig.Inside?1:0)},{(game.Bayan?1:0)},{(c.Falling?1:0)},{c.RockImpacts},{c.Velocity.magnitude:F4}"));
                         number++;
                     }
+                    game.TestCliffExit=false;
                     Line($"Cut {station}m / camera {mode} / {count}f");
                 }
             }

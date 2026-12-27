@@ -1,4 +1,4 @@
-// Original Mistline pass. The same survey and split locations drive both runtimes.
+// Route frames and split locations. The original forest pass is shared with the Blender preview.
 using System;
 using System.Globalization;
 using UnityEngine;
@@ -26,9 +26,9 @@ namespace Mistline
         public bool Valid { get { return side != 0; } }
         public bool InBend(float station) { return Valid && station >= entry && station <= exit; }
         public float DistanceTo(float station) { return Valid ? Mathf.Max(0f, entry - station) : float.PositiveInfinity; }
-        public int RecommendedKph(float wetness)
+        public int RecommendedKph(float wetness,bool gravel=false)
         {
-            return Valid ? 5 * (int)Math.Floor(.5 + 3.6 * Math.Sqrt(radius * (1.15 - .36 * Mathf.Clamp(wetness, 0f, 1f)) * 6.68) / 5) : 0;
+            return Valid ? 5 * (int)Math.Floor(.5 + 3.6 * Math.Sqrt(radius * (gravel ? .968-.299*Mathf.Clamp(wetness,0f,1f) : 1.15 - .36 * Mathf.Clamp(wetness, 0f, 1f)) * 6.68) / 5) : 0;
         }
     }
 
@@ -36,6 +36,11 @@ namespace Mistline
     public sealed class Stage
     {
         public RoadPoint[] Points { get; private set; }
+        public bool IsBayan { get; private set; }
+        public const float RimStart=2750, RimEnd=7350;
+        public bool OpenRight(float station) => IsBayan && station>=RimStart && station<RimEnd;
+        public Func<float,float,float> TerrainHeight { get; set; }
+        public float Grip(float wet) => IsBayan ? .968f-.299f*wet : 1.15f-.36f*wet;
         public float[] Gates { get; private set; } // Excludes the start, includes the finish.
         public Turn[] Turns { get; private set; }
         public float Length { get { return Gates[Gates.Length - 1]; } }
@@ -66,17 +71,18 @@ namespace Mistline
         readonly float inverseStep;
         int nextNode;
 
-        public static Stage Load()
+        public static Stage Load(bool bayan=false)
         {
-            var route = Resources.Load<TextAsset>("Stage/route");
-            var gates = Resources.Load<TextAsset>("Stage/gates");
+            string prefix=bayan?"Bayan/":"Stage/";
+            var route = Resources.Load<TextAsset>(prefix+"route");
+            var gates = Resources.Load<TextAsset>(prefix+"gates");
             if (route == null || gates == null)
-                throw new InvalidOperationException("Missing Resources/Stage/route.csv or gates.txt");
-            var turns = Resources.Load<TextAsset>("Stage/turns");
-            return Parse(route.text, gates.text, turns == null ? null : turns.text);
+                throw new InvalidOperationException("Missing survey in Resources/"+prefix);
+            var turns = Resources.Load<TextAsset>(prefix+"turns");
+            return Parse(route.text, gates.text, turns == null ? null : turns.text,bayan);
         }
 
-        public static Stage Parse(string routeCsv, string gateText, string turnCsv = null)
+        public static Stage Parse(string routeCsv, string gateText, string turnCsv = null,bool bayan=false)
         {
             char[] newline = { '\n', '\r' };
             var rows = routeCsv.Split(newline, StringSplitOptions.RemoveEmptyEntries);
@@ -112,7 +118,7 @@ namespace Mistline
             }
             if (points[0].s > 0f || points[points.Length - 1].s < gates[gates.Length - 1])
                 throw new FormatException("Survey does not cover the stage");
-            var stage = new Stage(points, gates);
+            var stage = new Stage(points, gates){ IsBayan=bayan };
             var turnRows = (turnCsv ?? "").Split(newline, StringSplitOptions.RemoveEmptyEntries);
             stage.Turns = new Turn[Math.Max(0, turnRows.Length - 1)];
             for (int t = 0; t < stage.Turns.Length; t++)

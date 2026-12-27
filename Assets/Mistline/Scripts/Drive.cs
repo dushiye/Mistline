@@ -43,6 +43,9 @@ namespace Mistline
 
         public RunBook Book { get; private set; }
         public bool Ranked { get; private set; }
+        // Input device, independent of the run. Keep the last device on release
+        // so an analog stick and a keyboard each use their own return rate.
+        public bool KeyboardSteering { get; set; }
 
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
@@ -90,7 +93,7 @@ namespace Mistline
             weather = -1f;
             budget = clock = penalty = 0;
             Array.Clear(Splits, 0, Splits.Length);
-            PassedGates = Hits = Resets = 0;
+            PassedGates = Hits = Resets = RockImpacts = 0;
             Finished = false;
             Place(0);
             if (Book != null) Book.Begin(this);
@@ -108,6 +111,8 @@ namespace Mistline
 
         void Place(double distance)
         {
+            tumble = null;
+            KeyboardSteering = false;
             station = distance;
             Road = stage.At((float)station);
             lateral = u = v = yaw = rate = ax = roll = pitch = delta = 0;
@@ -126,7 +131,7 @@ namespace Mistline
             if (Finished) return;
             penalty += 3;
             Resets++;
-            Place(Max(0, station - 5));
+            Place(Max(0, station - (Falling ? 9 : 5)));
             if (Book != null && !demoUsed) Book.Capture(this, 0f, 0f, 0f, weather, true);
         }
 
@@ -144,7 +149,7 @@ namespace Mistline
             while (budget + 1e-10 >= H && !Finished)
             {
                 budget -= H;
-                Tick(Sat(throttle), Sat(brake), Clip(steer, -1, 1), handbrake, wetness, demo);
+                Tick(Sat(throttle), Sat(brake), Clip(steer, -1, 1), handbrake, wetness, demo, keyboard: KeyboardSteering && !demo);
                 if (Book != null && !demoUsed)
                     Book.Capture(this, (float)yaw, (float)roll, (float)pitch, weather, false);
             }
@@ -175,7 +180,7 @@ namespace Mistline
             RoadPoint[] points = stage.Points;
             double inverseStep = (points.Length - 1) / (double)(stage.LastStation - stage.FirstStation);
             int i = Max(0, (int)((station - stage.FirstStation) * inverseStep));
-            double mu = 1.15 - .36 * wetness;
+            double mu = stage.IsBayan ? stage.Grip((float)wetness) : 1.15 - .36 * wetness;
             for (int j = i; j < Min(i + 105, points.Length); j += 2)
             {
                 double d = Max(0, points[j].s - station - 2.5);
@@ -188,8 +193,9 @@ namespace Mistline
         }
 
         void Tick(double throttle, double brake, double steer, bool handbrake, double wetness, bool demo,
-                  bool contactMotion = false)
+                  bool contactMotion = false, bool keyboard = false)
         {
+            if(Falling){AdvanceFall();return;}
             RoadPoint p = Road;
             double speed = Abs(u);
             double steerLock = (.7 + 31 / (1 + Pow(speed / 9, 1.55))) * PI / 180;
@@ -198,7 +204,12 @@ namespace Mistline
                 Pilot(wetness, steerLock, out throttle, out brake, out steer);
                 handbrake = false;
             }
-            delta += (steer * steerLock - delta) * (1 - Exp(-H * (demo ? 15 : 9.5)));
+            // Same attack and return rates preserve the impulse of a short tap.
+            // Faster countersteer applies only while the wheels face the old direction.
+            double response = demo ? 15 : 9.5;
+            // Ease in at high speed, retaining the original speed-dependent lock.
+            if (keyboard) response = steer * delta < 0 ? 22 : 17 - 4 * Sat((speed - 16) / 17);
+            delta += (steer * steerLock - delta) * (1 - Exp(-H * response));
             contact = Max(0, contact - H);
             impact01 *= Exp(-H * 5.8);
             shift = Max(0, shift - H);
@@ -236,7 +247,7 @@ namespace Mistline
             double gy = -9.81 * (p.right.y * c - p.forward.y * s);
             double shoulder = Sat((Abs(lateral) + .126 + .863 * Abs(c) + 1.599 * Abs(s) - p.halfWidth) * 2);
             OffRoad = shoulder > .08;
-            double mu = (1.15 - .36 * wetness) * (1 - .30 * shoulder) * (1 - .10 * wetness * Sat((speed - 30) / 20));
+            double mu = (stage.IsBayan ? stage.Grip((float)wetness) : 1.15 - .36 * wetness) * (1 - .30 * shoulder) * (1 - .10 * wetness * Sat((speed - 30) / 20));
             double load = 9.81 * Rear / Wheelbase - Clip(ax * .48 / Wheelbase, -1.6, 1.6);
             double capF = mu * load;
             double capR = mu * (9.81 - load);
@@ -247,7 +258,13 @@ namespace Mistline
             if (handbrake) power *= .28;
             double fade = Clip(u / .35, -1, 1);
             double braking = fade * pedal * mu * 9.81;
-            double fxF = Clip(power * .42 - braking * .64, -.93 * capF, .91 * capF);
+            // At full throttle a key can saturate the front tyres. Ease only the
+            // positive front torque limit as steering builds. Nothing adds grip:
+            // the same friction circles still bound both axles, including in rain.
+            double frontLimit = .91;
+            if (keyboard && !reverse && !handbrake && gas > 0 && pedal == 0)
+                frontLimit -= .08 * Sat((u - 2) / 5) * Sat(Abs(delta) / steerLock);
+            double fxF = Clip(power * .42 - braking * .64, -.93 * capF, frontLimit * capF);
             double fxR = Clip(power * .58 - braking * .36, -.89 * capR, .92 * capR);
             if (handbrake) fxR = -fade * .87 * capR;
             double latF = Sqrt(Max(.01, capF * capF - fxF * fxF));
@@ -264,7 +281,7 @@ namespace Mistline
             double yawAccel = .59 * (Front * frontY - Rear * fyR);
             // Mild stability assistance gives way to intentional handbrake oversteer.
             if (!handbrake) yawAccel -= (.32 + 1.8 * Sat((Abs(v) - 1.6) / 3)) * rate;
-            double drag = .00046 * u * speed + fade * (.16 + .31 * (1 - gas) + shoulder * .7);
+            double drag = .00046 * u * speed + fade * (.16 + .31 * (1 - gas) + shoulder * .7 + (stage.IsBayan ? .12 : 0));
             double du = bodyX + gx - drag + v * rate;
             double dv = bodyY + gy - u * rate;
             ax += (bodyX - ax) * (1 - Exp(-H * 11));
@@ -318,6 +335,13 @@ namespace Mistline
 
         void Collide(bool contactMotion = false)
         {
+            // Outer tyres can hang over the unprotected edge. Once support is lost
+            // there is no lateral clamp, rail impulse or station advance.
+            if(stage.OpenRight((float)station) && lateral>0)
+            {
+                if(!Falling&&lateral>=Road.halfWidth+.575)LeaveRoad();
+                return;
+            }
             // Rounded 4.60 x 2.07 m envelope, including overhang on tight radii.
             double side = lateral >= 0 ? 1 : -1;
             double c = Cos(yaw), s = Sin(yaw);
@@ -352,6 +376,7 @@ namespace Mistline
 
         void Pose()
         {
+            if(Falling){PublishFall();return;}
             float c = (float)Cos(yaw), s = (float)Sin(yaw);
             Vector3 forward = Road.forward * c + Road.right * s;
             Vector3 right = Road.right * c - Road.forward * s;

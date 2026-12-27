@@ -11,6 +11,7 @@ namespace Mistline
         public float time, distance, lateral, speed, steerDegrees, brake01;
         public Vector3 position;
         public Quaternion rotation;
+        public bool falling;
     }
 
     /// <summary>
@@ -21,6 +22,9 @@ namespace Mistline
     public sealed class RunBook
     {
         const int Magic = 0x32474C4D; // MLG2, little-endian
+        // Version 3 is restricted to the new course and adds optional free-body frames.
+        // Keep writing byte-identical MLG2 records on the original pass.
+        int Signature => stage.IsBayan ? 0x33474C4D : Magic;
         const int MaxKeys = 32768;
         const string BestFile = "best.mlg", LastFile = "last.mlg";
         readonly Stage stage;
@@ -35,6 +39,8 @@ namespace Mistline
         {
             public float time, distance, lateral, yaw, roll, pitch, speed, steer, brake;
             public int cut;
+            public bool falling;
+            public Vector3 position,forward,up;
         }
 
         sealed class Lap
@@ -80,7 +86,8 @@ namespace Mistline
         {
             ticks++;
             bool cut = d.Penalty != previousPenalty;
-            if (!force && !cut && !d.Finished && ticks < stride) return;
+            bool flightChange=recording.Count>0 && recording[recording.Count-1].falling!=d.Falling;
+            if (!force && !cut && !flightChange && !d.Finished && ticks < (d.Falling ? stride/2 : stride)) return;
             ticks = 0;
             previousPenalty = d.Penalty;
             if (recording.Count >= MaxKeys)
@@ -104,7 +111,8 @@ namespace Mistline
             }
             recording.Add(new Key {
                 time = d.Elapsed, distance = d.Distance, lateral = d.Lateral, yaw = yaw, roll = roll, pitch = pitch,
-                speed = d.Speed, steer = d.SteerDegrees, brake = d.Brake01, cut = cut ? 1 : 0
+                falling=d.Falling, position=d.Falling?d.Position:default, forward=d.FallFront, up=d.FallUp,
+                speed = d.Falling?Math.Min(79.9f,d.Velocity.magnitude):d.Speed, steer = d.SteerDegrees, brake = d.Brake01, cut = cut ? 1 : 0
             });
             if (d.Finished)
             {
@@ -141,12 +149,22 @@ namespace Mistline
             Key a = keys[lo], b = keys[Math.Min(lo + 1, keys.Length - 1)];
             // During a penalty the ghost stays at its previous pose and then cuts to the reset.
             float t = b.cut != 0 || b.time <= a.time ? 0f : Mathf.Clamp((elapsed - a.time) / (b.time - a.time), 0f, 1f);
+            if(a.falling&&b.cut!=0&&elapsed>a.time+.080f)a=b;
             frame.time = elapsed;
             frame.distance = a.distance + (b.distance - a.distance) * t;
             frame.lateral = a.lateral + (b.lateral - a.lateral) * t;
             frame.speed = a.speed + (b.speed - a.speed) * t;
             frame.steerDegrees = a.steer + (b.steer - a.steer) * t;
             frame.brake01 = a.brake + (b.brake - a.brake) * t;
+            if(a.falling)
+            {
+                if(!b.falling)t=0;
+                frame.falling=true;
+                frame.position=Vector3.LerpUnclamped(a.position,b.position,t);
+                frame.rotation=Quaternion.LookRotation(Vector3.LerpUnclamped(a.forward,b.forward,t),
+                    Vector3.LerpUnclamped(a.up,b.up,t));
+                return true;
+            }
             float yaw = a.yaw + (b.yaw - a.yaw) * t;
             if (Math.Abs(b.yaw - a.yaw) > Math.PI) yaw += (float)((a.yaw > b.yaw ? 2 : -2) * Math.PI * t);
             float roll = a.roll + (b.roll - a.roll) * t;
@@ -171,7 +189,7 @@ namespace Mistline
                 temp = Path.Combine(directory, ".mistline-" + Guid.NewGuid().ToString("N") + ".tmp");
                 using (var output = new BinaryWriter(new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)))
                 {
-                    output.Write(Magic);
+                    output.Write(Signature);
                     output.Write(stage.Points.Length);
                     output.Write(stage.Gates.Length);
                     output.Write(lap.keys.Length);
@@ -192,7 +210,13 @@ namespace Mistline
                         output.Write(k.speed);
                         output.Write(k.steer);
                         output.Write(k.brake);
-                        output.Write(k.cut);
+                        output.Write(k.cut|(k.falling?2:0));
+                        if(k.falling)
+                        {
+                            Write(output,k.position);
+                            Write(output,k.forward);
+                            Write(output,k.up);
+                        }
                     }
                 }
                 if (File.Exists(path)) File.Replace(temp, path, null);
@@ -212,6 +236,9 @@ namespace Mistline
                 }
             }
         }
+
+        static void Write(BinaryWriter file,Vector3 v){file.Write(v.x);file.Write(v.y);file.Write(v.z);}
+        static Vector3 ReadAxis(BinaryReader file)=>new Vector3(ReadFloat(file),ReadFloat(file),ReadFloat(file));
 
         static bool IsStorageError(Exception ex)
         {
@@ -238,7 +265,7 @@ namespace Mistline
                     int magic = input.ReadInt32(), samples = input.ReadInt32(), count = input.ReadInt32();
                     int n = input.ReadInt32(), flags = input.ReadInt32();
                     float length = ReadFloat(input), wetness = ReadFloat(input), time = ReadFloat(input);
-                    if (magic != Magic || samples != stage.Points.Length || count != stage.Gates.Length ||
+                    if (magic != Signature || samples != stage.Points.Length || count != stage.Gates.Length ||
                         n < 2 || n > MaxKeys || flags < 0 || flags > 1 || Math.Abs(length - stage.Length) >= .01f ||
                         wetness < 0 || wetness > 1 || time <= 0 || time >= 1e7f)
                         throw new InvalidDataException("Mismatched replay header");
@@ -258,6 +285,18 @@ namespace Mistline
                             yaw = ReadFloat(input), roll = ReadFloat(input), pitch = ReadFloat(input),
                             speed = ReadFloat(input), steer = ReadFloat(input), brake = ReadFloat(input), cut = input.ReadInt32()
                         };
+                        if(stage.IsBayan && (key.cut&2)!=0)
+                        {
+                            key.cut&=~2;
+                            key.falling=true;
+                            key.position=ReadAxis(input);
+                            key.forward=ReadAxis(input);
+                            key.up=ReadAxis(input);
+                            if(!stage.OpenRight(key.distance)||(key.position-stage.At(key.distance).pos).magnitude>145 ||
+                               Math.Abs(key.forward.magnitude-1)>.01||Math.Abs(key.up.magnitude-1)>.01||
+                               Math.Abs(Vector3.Dot(key.forward,key.up))>.01)
+                                throw new InvalidDataException("Invalid flight sample");
+                        }
                         if (key.time < 0 || key.time > time || (i > 0 && key.time <= lap.keys[i - 1].time) ||
                             key.distance < stage.FirstStation - .01f || key.distance > length + .01f ||
                             Math.Abs(key.lateral) > 8 || Math.Abs(key.yaw) > 3.15 || Math.Abs(key.roll) > 1 ||

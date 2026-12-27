@@ -10,7 +10,7 @@ namespace Mistline
         RenderTexture frame;
         int last=-100;
         public RenderTexture Feed=>frame;
-        public void Present(Camera main,Transform car,int quality,int trees)
+        public void Present(Camera main,Transform car,int quality,int trees,bool plateau)
         {
             if(!rear)
             {
@@ -27,6 +27,12 @@ namespace Mistline
                 rear.nearClipPlane=.071f;rear.farClipPlane=main.farClipPlane;
                 rear.aspect=3.0f;rear.fieldOfView=39.2f;
                 var cutoff=new float[32];
+                if(plateau)
+                {
+                    cutoff[Mountain.LandscapeLayer]=620;
+                    cutoff[Mountain.RoadLayer]=850;
+                    cutoff[Mountain.FarLayer]=9750;
+                }
                 cutoff[Mountain.DetailLayer]=82;
                 cutoff[Mountain.RailLayer]=174;
                 cutoff[Mountain.FxLayer]=50;
@@ -54,8 +60,9 @@ namespace Mistline
         }
         public void Dispose()
         {
-            if(rear){rear.targetTexture=null;Object.Destroy(rear.gameObject);}
-            if(frame){frame.Release();Object.Destroy(frame);}
+            if(rear){rear.targetTexture=null;Object.Destroy(rear.gameObject);rear=null;}
+            if(frame){frame.Release();Object.Destroy(frame);frame=null;}
+            last=-100;
         }
     }
 }

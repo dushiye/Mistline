@@ -9,11 +9,11 @@ using UnityEngine.Rendering;
 
 namespace Mistline
 {
-    public sealed class Mountain : IDisposable
+    public sealed partial class Mountain : IDisposable
     {
         public const int RoadLayer = 10, CarLayer = 11, DetailLayer = 12, LandscapeLayer = 13, FarLayer = 14, FxLayer = 15, RailLayer = 16;
         const int SourceSize = 1537;
-        readonly float[] grid = new float[SourceSize * SourceSize];
+        readonly float[] grid;
         readonly Texture2D heights;
         public float WaterLevel => 8f;
         public int TriangleCount { get; private set; }
@@ -29,10 +29,16 @@ namespace Mistline
         Vector3 lastCullingEye = Vector3.positiveInfinity;
         float drawScale = 1;
         readonly string[] kinds = { "Ground","Hills","Water","Asphalt","Ballast","Masonry","Outcrop","Escarpment","Metal","Concrete","Reflect","Lamp","Sign","ShoreFir" };
-        public Mountain(Transform root)
+        readonly Stage steppe;
+        BayanSurface reliefMap;
+        public Mountain(Transform root,Stage course=null)
         {
-            parent = new GameObject("Wuling Pass • 5,903 m");
+            if(course!=null&&course.IsBayan)steppe=course;
+            parent = new GameObject(steppe==null?"Wuling Pass • 5,903 m":"Bayanbulak • Tian Shan");
             parent.transform.SetParent(root, false);
+            if(steppe==null)
+            {
+            grid=new float[SourceSize*SourceSize];
             var relief = Asset<TextAsset>("World/Relief").bytes;
             if (relief.Length != grid.Length*4) throw new InvalidDataException("Relief must be a 1537 metre grid");
             Buffer.BlockCopy(relief,0,grid,0,relief.Length);
@@ -53,7 +59,17 @@ namespace Mistline
             Globe("_MLStoneNormal","rock_boulder_dry_nor_gl_1k");
             Globe("_MLSoil","forest_floor_diff_1k");
             Globe("_MLSoilNormal","forest_floor_nor_gl_1k");
-            sky = new Material(Asset<Shader>("Rendering/Sky")) {name="Rain clouds • daylight"};
+            }
+            else
+            {
+                Globe("_MLSky","kloppenheim_03_puresky_2k");
+                Globe("_MLNoise","Weather");
+                Globe("_MLStone","mountainside_diff_2k");
+                Globe("_MLStoneNormal","mountainside_nor_gl_2k");
+                Globe("_MLSoil","aerial_grass_rock_diff_1k");
+                Globe("_MLSoilNormal","gravelly_sand_nor_gl_1k");
+            }
+            sky = new Material(Asset<Shader>(steppe==null?"Rendering/Sky":"Bayan/SteppeSky")) {name="Cloud field"};
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
@@ -74,7 +90,12 @@ namespace Mistline
             sun.shadowBias=.05f;
             sun.renderMode=LightRenderMode.ForcePixel;
             RenderSettings.sun=sun;
-            CreateMaterials();
+            if(steppe==null)CreateMaterials();
+            else
+            {
+                sun.transform.rotation=Quaternion.LookRotation(new Vector3(-.707f,-.295f,-.644f),Vector3.up);
+                CreateSteppeMaterials();
+            }
         }
 
         public static T Asset<T>(string path) where T:UnityEngine.Object
@@ -116,9 +137,19 @@ namespace Mistline
             RenderSettings.ambientEquatorColor = new Color(.459f,.505f,.527f);
             RenderSettings.ambientGroundColor = new Color(.194f,.212f,.22f);
             RenderSettings.fogDensity=.00067f+.000876f*rain;
+            if(steppe!=null)
+            {
+                sun.intensity=Mathf.Lerp(1.54f,.60f,wetness);
+                sun.color=Color.Lerp(new Color(1f,.854f,.663f),new Color(.963f,.964f,.986f),wetness);
+                RenderSettings.ambientSkyColor=Color.Lerp(new Color(.763f,.818f,.917f),new Color(.668f,.722f,.82f),wetness);
+                RenderSettings.ambientEquatorColor=new Color(.51f,.529f,.51f);
+                RenderSettings.ambientGroundColor=new Color(.34f,.299f,.244f);
+                RenderSettings.fogDensity=.000081f+.00027f*rain;
+            }
         }
         public void LoadGeometry()
         {
+            if(steppe!=null){LoadSteppe();return;}
             foreach(string name in new[]{"Watershed","Horizon","Shore","Ascent","Crossing","Cliffs"}) ReadChunks(name);
         }
         void ReadChunks(string archive)
@@ -204,6 +235,7 @@ namespace Mistline
         }
         public void SetQuality(int q)
         {
+            if(Grass)Grass.Quality=q;
             drawScale=q==2?1.14f:q==1?.87f:.58f;
             lastCullingEye=Vector3.positiveInfinity;
         }
@@ -220,6 +252,7 @@ namespace Mistline
         }
         public float Height(float x,float z)
         {
+            if(reliefMap!=null)return reliefMap.Height(x,z);
             float a=Mathf.Clamp(x+768f,0,1535.999f),b=Mathf.Clamp(z+384f,0,1535.999f);
             int id=(int)b*SourceSize+(int)a;
             float t=a-(int)a;
@@ -231,6 +264,7 @@ namespace Mistline
         }
         public void Dispose()
         {
+            if(steppe!=null)steppe.TerrainHeight=null;
             foreach(var m in chunks) if(m) UnityEngine.Object.Destroy(m);
             foreach(var m in materials.Values) if(m) UnityEngine.Object.Destroy(m);
             if(sky)UnityEngine.Object.Destroy(sky);

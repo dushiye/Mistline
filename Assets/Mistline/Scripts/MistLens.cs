@@ -10,6 +10,25 @@ namespace Mistline
         Camera view, mirror;
         internal Camera ForestMirror => mirror;
         Forest vegetation;
+        SteppeScatter grass;
+        bool isBayan;
+        public void AttachWorld(Forest forest,SteppeScatter scatter,bool bayan)
+        {
+            vegetation=forest;grass=scatter;isBayan=bayan;
+            view.farClipPlane=bayan?26500f:9100f;
+            probe.farClipPlane=bayan?7800f:820f;
+            probe.cullingMask=(view.cullingMask|ReflectedForest)&~((1<<Mountain.CarLayer)|(1<<Mountain.FxLayer)|
+                (1<<Mountain.RoadLayer)|(bayan?1<<Mountain.DetailLayer:0));
+            Shader.SetGlobalFloat("_MLSteppe",bayan?1:0);
+            forceProbe=true;frameBound=false;
+            temporal.Restart();
+        }
+        public void DetachWorld()
+        {
+            vegetation=null;grass=null;frameBound=false;wet=false;
+            Backwards=null;display.Dispose();
+            temporal.Restart();ReleaseTexture();
+        }
         CommandBuffer glassCapture,releaseGlass;
         bool cabin;
         readonly RearDisplay display=new RearDisplay();
@@ -56,7 +75,8 @@ namespace Mistline
         bool ready, wet, forceProbe, frameBound;
         public float Exposure {get;set;} = .895f;
         public bool Droplets {get;set;} = true;
-        public bool MirrorEnabled => quality>0 && wet;
+        public bool IsAirborne {get;set;}
+        public bool MirrorEnabled => quality>0 && wet && !IsAirborne;
         public void Build(Forest forest)
         {
             vegetation=forest;
@@ -158,7 +178,7 @@ namespace Mistline
         {
             if(!ready||!frameBound)return;
             if(probeTicket<0 || (probe.IsFinishedRendering(probeTicket) &&
-                ((probePosition-carCentre).sqrMagnitude>(quality==0?33*33:quality==1?17*17:10*10)||forceProbe)))
+                ((probePosition-carCentre).sqrMagnitude>(isBayan&&cabin?34*34:quality==0?33*33:quality==1?17*17:10*10)||forceProbe)))
             {
                 probePosition=carCentre;
                 probe.transform.position=carCentre+Vector3.up*1.13f;
@@ -171,7 +191,7 @@ namespace Mistline
                 Shader.SetGlobalMatrix("_MLMirrorVP",Matrix4x4.identity);
             }
             else RenderMirror();
-            if(Backwards)display.Present(view,Backwards,quality,ReflectedForest);
+            if(Backwards)display.Present(view,Backwards,quality,ReflectedForest,isBayan);
         }
         static Matrix4x4 Reflect(Vector3 n,float d)
         {
@@ -186,6 +206,7 @@ namespace Mistline
         void RenderMirror()
         {
             float scale=quality==1?.462f:.648f;
+            if(isBayan&&cabin)scale*=.82f;
             int w=Mathf.Clamp((int)(view.pixelWidth*scale),256,quality==1?904:1536);
             int h=Mathf.Max(144,Mathf.RoundToInt(w/view.aspect));
             if(!reflection || reflection.width!=w || reflection.height!=h)
@@ -222,7 +243,7 @@ namespace Mistline
             cutoffs[Mountain.LandscapeLayer]=400;
             cutoffs[Mountain.RailLayer]=312;
             cutoffs[Mountain.DetailLayer]=quality==2?225:145;
-            cutoffs[Mountain.FarLayer]=1450;
+            cutoffs[Mountain.FarLayer]=isBayan?6400:1450;
             mirror.layerCullDistances=cutoffs;
             bool inv=GL.invertCulling;
             try
@@ -306,7 +327,8 @@ namespace Mistline
                 // Submit all visible batches again for the off-screen camera.
                 for(int sample=0;sample<4;sample++)
                 {
-                    vegetation.Submit();
+                    if(vegetation)vegetation.Submit();
+                    if(grass)grass.Submit();
                     if(sample==0&&MirrorEnabled)RenderMirror();
                     view.Render();
                 }
