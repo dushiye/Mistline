@@ -353,7 +353,7 @@ namespace Mistline
                     double sn=Sin(o.yaw),cs=Cos(o.yaw);
                     double along=Max(0,o.u*cs-o.v*sn);
                     double projected=o.lateral+Clip((o.u*sn+o.v*cs)*.44,-.92,.92);
-                    double width=HalfWidth*Abs(cs)+HalfLength*Abs(sn);
+                    double width=o.Spec.HalfWidth*Abs(cs)+o.Spec.HalfLength*Abs(sn);
                     double safe=Min(me.Road.halfWidth-1.04,3.20);
                     if(gap> -9&&gap<30&&side*projected<.45)
                     {
@@ -362,7 +362,7 @@ namespace Mistline
                     }
                     if(gap<2.4)continue;
                     double across=Abs(projected-me.lateral);
-                    double free=hard?Smooth((across-width-HalfWidth+.147)/.295):Smooth((across-width-HalfWidth-.035)/.36);
+                    double free=hard?Smooth((across-width-me.Spec.HalfWidth+.147)/.295):Smooth((across-width-me.Spec.HalfWidth-.035)/.36);
                     double brakeRoom=1.85*Smooth((speed-4)/7)*Smooth((4-along)/4);
                     double space=hard
                         ?gap-(4.68+(style==FieldRace.Style.Follow?.046:.060)*speed+brakeRoom)
@@ -385,15 +385,15 @@ namespace Mistline
                 {
                     // Reserve tyre force for cornering under power. On a wet climb, trying
                     // to accelerate with the wheel wound on can push the car very wide.
-                    double grip=me.stage.Grip((float)wetness)*9.81;
+                    double grip=me.stage.Grip((float)wetness)*9.81*me.Spec.Tyres(wetness,me.stage.IsBayan);
                     double turn=Abs(me.Road.curvature*speed*speed+9.81*me.Road.right.y);
                     double used=Sat(Max(turn,Abs(me.rate)*speed*.88)/grip);
-                    double power=Min(7.9,176/Max(speed,1));
+                    double power=Max(.1,me.Spec.DriveForce(speed,me.Gear));
                     double budget=Sqrt(Max(.104,1-used*used));
                     throttle=Min(1,.82*grip*budget/power);
                     if(speed>7)
                     {
-                        double slip=Abs(Atan2(Rear*me.rate-me.v,speed));
+                        double slip=Abs(Atan2(me.Spec.Rear*me.rate-me.v,speed));
                         throttle*=1-.78*Smooth((slip-.055)/.10);
                     }
                 }

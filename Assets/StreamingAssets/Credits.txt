@@ -7,6 +7,8 @@ The fictional Aster GT-07 adapts the body, proportions, materials, wheel assembl
 
 The Aster GT-12 shares the adapted model with a blue and silver livery, revised badges and a reduced mesh for distant views. The wheel, instrumentation, upholstery and windshield wiper were further adapted for the Unity cockpit.
 
+Finch S, Ridge R4 and Velox V8 adapt the same credited Car Concept geometry, interior and wheel components. Mistline adds new body profiles, wheelbases, lighting, trim, aero parts, badges and paint schemes. These fictional variants are not endorsed by the original contributors.
+
 Adapted CC0 environment assets from Poly Haven (https://polyhaven.com/license). CC0 recordings from domasx2, looneybits and Joseph SARDIN.
 
 Bayanbulak / Tian Shan. Original fictional route and foreground.

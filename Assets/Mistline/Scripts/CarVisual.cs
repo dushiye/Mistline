@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 namespace Mistline
 {
     [DisallowMultipleComponent]
-    public sealed class CarVisual : MonoBehaviour
+    public sealed partial class CarVisual : MonoBehaviour
     {
         public const float WheelRadius = 0.39525f;
         static readonly int BrakeProperty = Shader.PropertyToID("_Brake");
@@ -52,7 +52,7 @@ namespace Mistline
         // The second car borrows immutable GPU meshes. Its materials, transforms,
         // suspension and lower-detail geometry belong to that car.
         internal Mesh SharedPart(int index) => ownedMeshes[index];
-        internal Vector3 RestHub(int index) => hubs[index];
+        internal Vector3 RestHub(int index) => stockHubs[index];
 
         public void Build()
         {
@@ -86,7 +86,7 @@ namespace Mistline
                 for (int side = 0; side < 2; side++)
                 {
                     float sign = side == 0 ? -1f : 1f;
-                    var front = Lamp("Low beam", LightType.Spot, new Vector3(sign * .535f, .654f, 2.256f),
+                    var front = headlights[side] = Lamp("Low beam", LightType.Spot, new Vector3(sign * .535f, .654f, 2.256f),
                                      new Color(.82f, .915f, 1f), 5.4f, 46f);
                     front.transform.localRotation = Quaternion.Euler(6.5f, sign * 2f, 0f);
                     front.spotAngle = 49f;
@@ -95,6 +95,7 @@ namespace Mistline
                     tails[side] = Lamp("Brake lamp", LightType.Point, new Vector3(sign * .637f, .684f, -2.298f),
                                        new Color(1f, .075f, .028f), .38f, 2.2f);
                 }
+                Array.Copy(hubs,stockHubs,4);
                 ready = true;
                 SetWetness(wetness);
                 Pose(0f, 0f, 0f, 0f);
@@ -138,28 +139,26 @@ namespace Mistline
                 if ((uint)indexes[i] >= (uint)count)
                     throw new InvalidDataException("Invalid triangle in Aster " + id);
             }
-            var mesh = ownedMeshes[part] = new Mesh { name = "Aster • " + id };
-            if (count > 65535) mesh.indexFormat = IndexFormat.UInt32;
-            mesh.SetVertexBufferParams(count, Layout);
-            mesh.SetVertexBufferData(vertices, 0, 0, count);
-            mesh.SetIndices(indexes, MeshTopology.Triangles, 0, true);
-            // Interleaved uploads can otherwise leave point-sized bounds at
-            // the origin, behind a camera sitting inside the body shell.
-            var extent = new Bounds(vertices[0].position,Vector3.zero);
-            for (int i = 1; i < count; i++) extent.Encapsulate(vertices[i].position);
-            extent.Expand(.045f);
-            mesh.bounds = extent;
-            var sub = mesh.GetSubMesh(0);
-            sub.bounds = extent;
-            mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);
-            mesh.UploadMeshData(true);
+            if(part<2)
+            {
+                donorVertices[part]=vertices;
+                donorIndices[part]=indexes;
+            }
+            var mesh=ownedMeshes[part]=MakePanel("Aster • "+id,vertices,indexes);
 
             var piece = new GameObject(id);
             piece.layer = gameObject.layer;
             piece.transform.SetParent(model.transform, false);
             piece.transform.localPosition = pivot;
             piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+            if(part<2)panels[part]=piece.GetComponent<MeshFilter>();
             var renderer = piece.AddComponent<MeshRenderer>();
+            if(part>=2)
+            {
+                var properties=new MaterialPropertyBlock();
+                properties.SetFloat("_Wheel",1f);
+                renderer.SetPropertyBlock(properties);
+            }
             bool clear = id == "Glass";
             renderer.sharedMaterial = clear ? glass : paint;
             renderer.shadowCastingMode = clear ? ShadowCastingMode.Off : ShadowCastingMode.TwoSided;
@@ -176,6 +175,28 @@ namespace Mistline
                 }
                 if (id == Wheels[i] + "_Caliper") calipers[i] = piece.transform;
             }
+        }
+
+        static Mesh MakePanel(string title,PackedVertex[] vertices,int[] indexes)
+        {
+            var mesh=new Mesh{name=title};
+            int count=vertices.Length;
+            if (count > 65535) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertexBufferParams(count, Layout);
+            mesh.SetVertexBufferData(vertices, 0, 0, count);
+            mesh.SetIndices(indexes, MeshTopology.Triangles, 0, true);
+            // Interleaved uploads can otherwise leave point-sized bounds at
+            // the origin, behind a camera sitting inside the body shell.
+            var extent = new Bounds(vertices[0].position,Vector3.zero);
+            for (int i = 1; i < count; i++) extent.Encapsulate(vertices[i].position);
+            extent.Expand(.045f);
+            mesh.bounds = extent;
+            var sub = mesh.GetSubMesh(0);
+            sub.bounds = extent;
+            mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);
+            mesh.UploadMeshData(true);
+
+            return mesh;
         }
 
         Light Lamp(string label, LightType type, Vector3 local, Color color, float intensity, float range)
@@ -218,7 +239,9 @@ namespace Mistline
         public float SetCabin(bool inside,float steerDegrees,float speed,int gear,float rpm,float rain,float clock,float water)
         {
             glass.SetFloat(DriverGlass,inside?1f:0f);
-            paint.SetVector(Instruments,new Vector4(speed,gear,rpm,inside?1f:0f));
+            // Map each tachometer's final light to its own rev limiter.
+            float cluster=Vehicle==VehicleSpec.Aster?rpm:rpm*7700f/(Vehicle.Redline+280);
+            paint.SetVector(Instruments,new Vector4(speed,gear,cluster,inside?1f:0f));
             float phase=Wiper(paint,steerDegrees,rain,clock);
             glass.SetVector("_Blade",new Vector4(phase,water,clock,speed));
             return phase;
@@ -276,6 +299,7 @@ namespace Mistline
 
         void Release()
         {
+            ReleasePanels();
             ready = false;
             // Only dispose of objects that this component instantiated.
             if (model) Destroy(model);

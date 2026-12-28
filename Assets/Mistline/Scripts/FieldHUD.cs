@@ -75,7 +75,7 @@ namespace Mistline
                 if(me){RectFill(x,top,422,row,A(tint,.18f));RectFill(x,top,3,row,tint);}
                 Glyph(x+11,top,38,row,(i+1).ToString("00"),20,me?tint:Fog,Label);
                 EntryNumber(x+65,top,e,row);
-                Glyph(x+131,top,114,row,me?"你  /  GT-07":e.Name,20,me?tint:White);
+                Glyph(x+131,top,me?212:114,row,me?"你  /  "+e.Car.Spec.Badge:e.Name,20,me?tint:White);
                 if(me)Glyph(x+243,top,169,row,"玩家",18,tint,UI,R);
                 else if(race.Hard)
                 {
@@ -100,7 +100,7 @@ namespace Mistline
         static string RaceGap(FieldRace.Entry e,FieldRace.Entry driver)
         {
             if(e.Retired)return "退赛";
-            if(e==driver)return "GT-07";
+            if(e==driver)return driver.Car.Spec.Badge;
             if(!e.Active)return "冲线";
             float dist=e.Metres-driver.Metres;
             return Mathf.Abs(dist)<.5f?"并排":dist.ToString("+0;-0;0")+" m";
@@ -146,7 +146,7 @@ namespace Mistline
             string headline=f.Out?"坠崖退赛":"第 "+f.PlayerRank+" 名";
             Glyph(x+357,y+95,238,51,headline,33,Orange,UI,R,true);
             Glyph(x+306,y+145,289,41,f.Out?"出界   "+(f.Player.Metres*.001f).ToString("0.000")+" km":TimeText((float)f.Player.Time),23,White,UI,R,true);
-            Glyph(x,y+195,441,42,game.CourseName+"    /    "+(game.DriverAid?"自动试跑":"比赛结果"),20,White);
+            Glyph(x,y+195,441,42,game.CourseName+"   /   "+(game.DriverAid?"自动试跑":"比赛结果")+"   /   "+game.Vehicle.Badge,18,White);
             Glyph(x+341,y+196,254,40,f.Classified?"完赛  "+(FieldRace.Count-f.Retired)+"     退赛  "+f.Retired:"其余车手比赛中   "+f.Completed+" / 8",17,f.Classified?Mint:Orange,UI,R);
             RectFill(x,y+247,601,2,A(White,.48f));
             Glyph(x+8,y+254,70,39,"排名",16,Fog);

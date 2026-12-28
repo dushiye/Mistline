@@ -1,25 +1,44 @@
 # Mistline · 雾岭峠
 
-**v1.4.0　[下载 Windows x64 版](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip)　·　[下载 macOS 通用版](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-macOS-Universal.zip)　·　[发布说明](https://github.com/dushiye/Mistline/releases/tag/v1.4.0)**
+**v1.5.0　[下载 Windows x64 版](https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-Windows-x64.zip)　·　[下载 macOS 通用版](https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-macOS-Universal.zip)　·　[发布说明](https://github.com/dushiye/Mistline/releases/tag/v1.5.0)**
 
-**8 → Tab → Enter** 选八车难度，从最后一排追七位对手。主菜单直接按 **Enter** 开始计时，挑战自己的个人最佳影车。 两条原创山路都支持离线八车竞速、双车对决和单人计时。
+**按 Z 开车库，左右选车，Enter 确认。** 选好车后，按 **Enter** 挑战个人最佳影车，按 **X** 双车对决，或按 **8** 参加八车竞速。两条原创山路均可离线游玩。
 
-![巴音布鲁克山雨发车，07 号车从第八位追赶七名对手，右侧展开即时排名](Guide/field-start.png)
+![巴音布鲁克，四车车库正在展示 Ridge R4 与各项性能读数](Guide/garage-ridge.png)
 
 ### 下载与启动
 
 | 平台 | 游戏包 | 解压后打开 |
 | --- | --- | --- |
-| Windows 10 或 11，64 位，Direct3D 11 | [Windows x64 · 293.3 MiB](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip) | `Mistline.exe` |
-| macOS 12 及以上，Metal，支持 Apple 芯片和 Intel | [macOS Universal · 302.1 MiB](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-macOS-Universal.zip) | `Mistline.app` |
+| Windows 10 或 11，64 位，Direct3D 11 | [Windows x64 · 296.9 MiB](https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-Windows-x64.zip) | `Mistline.exe` |
+| macOS 12 及以上，Metal，支持 Apple 芯片和 Intel | [macOS Universal · 305.6 MiB](https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-macOS-Universal.zip) | `Mistline.app` |
 
 完整解压下载包，保留同一目录下的所有文件。游戏可以离线运行，无需安装 Unity 或 Blender。GitHub 的 **Code → Download ZIP** 提供的是开发工程，玩家请用上表的下载链接。
 
-macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者签名。首次打开时系统可能提示验证开发者。请确认来源并核对 [SHA-256 校验值](https://github.com/dushiye/Mistline/releases/download/v1.4.0/SHA256SUMS.txt)。Mac 用户可参考 [Apple 的打开 App 指南](https://support.apple.com/zh-cn/102445)。
+macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者签名。首次打开时系统可能提示验证开发者。请确认来源并核对 [SHA-256 校验值](https://github.com/dushiye/Mistline/releases/download/v1.5.0/SHA256SUMS.txt)。Mac 用户可参考 [Apple 的打开 App 指南](https://support.apple.com/zh-cn/102445)。
 
-旧版下载　[v1.2.0 · 八车竞速](https://github.com/dushiye/Mistline/releases/tag/v1.2.0)　·　[v1.1.0 · 巴音布鲁克](https://github.com/dushiye/Mistline/releases/tag/v1.1.0)　·　[v1.0.0 · 雾岭峠](https://github.com/dushiye/Mistline/releases/tag/v1.0.0)
+旧版下载　[v1.4.0 · 八车双难度与个人最佳影车](https://github.com/dushiye/Mistline/releases/tag/v1.4.0)　·　[v1.2.0 · 八车竞速](https://github.com/dushiye/Mistline/releases/tag/v1.2.0)　·　[v1.1.0 · 巴音布鲁克](https://github.com/dushiye/Mistline/releases/tag/v1.1.0)　·　[v1.0.0 · 雾岭峠](https://github.com/dushiye/Mistline/releases/tag/v1.0.0)
+
+### 四款车，怎么选？
+
+主菜单按 **Z** 或点右下角「车库」。用 **← →** 或 **A / D** 预览，**C** 切换三种角度，**J** 试色。按 **Enter** 选用并返回主菜单，**Esc** 取消。每辆车分别记住车漆。下表为游戏内实测，加速在干燥柏油路上进行，刹停从 100 km/h 开始。
+
+| 车型 | 动力与驱动 | 0–100 km/h | 100–160 km/h | 湿砂石刹停 | 适合怎样开 |
+| --- | --- | ---: | ---: | ---: | --- |
+| Aster GT-07 | 264 kW · 四驱 | 3.91 s | 4.22 s | 56.8 m | 原版手感，继续追自己的旧纪录 |
+| Finch S | 166 kW · 前驱 | 5.65 s | 5.63 s | 61.2 m | 短轴距，适合雾岭峠的发夹弯 |
+| Ridge R4 | 246 kW · 四驱 | 3.66 s | 4.60 s | 46.6 m | 短齿比，擅长巴音布鲁克的湿砂石 |
+| Velox V8 | 396 kW · 后驱 | 4.22 s | 2.93 s | 66.9 m | 七速、低风阻。雨天出弯先回正再给大油 |
+
+四款车共用基础模型和座舱，各有车身轮廓、灯组与外观配件。车辆的质量、轴距、动力输出、前后轴扭矩分配、转向响应、轮胎抓地力和空气阻力都会影响驾驶。车库还会显示入弯响应和风阻面积，方便选车。
+
+| Finch S · 雾岭峠山雨 | Velox V8 · 巴音布鲁克干地 |
+| --- | --- |
+| ![黄色 Finch S 的竖式尾灯和短车尾](Guide/garage-finch.png) | ![绿色 Velox V8 的尾翼、圆形尾灯与双排气](Guide/garage-velox.png) |
 
 ### 八车竞速
+
+![巴音布鲁克山雨发车，07 号车从第八位追赶七名对手，右侧展开即时排名](Guide/field-start.png)
 
 1. **选难度与阵容**　主菜单按数字 **8**。发车页按 **Tab** 或点选普通或困难，游戏会记住上次的选择。普通沿用 v1.2.0 配速。困难组七名对手全部提速，发车更紧凑。你驾驶 07 号车，从第 8 位出发。七位电脑车手有不同的车号、涂装、刹车习惯和过弯速度。按 **← →** 轮换七组发车顺序，**N** 选山雨、薄雾或干地。
 2. **起跑**　按 **Enter** 驾驶，或按 **T** 看自动试跑。按 **Tab** 展开实时排名。侧面箭头提示盲区里的车辆，按 **I** 进入带后视镜的座舱。
@@ -34,7 +53,7 @@ macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者�
 
 ![同一计时时刻，青蓝色 PB 在前方 14.3 米，经过这里时快 1.40 秒](Guide/pace-bayan.png)
 
-主菜单按 **Enter**，从起点手动完赛。再次选择同一赛道和天气时，青蓝色 PB 影车会重现最快那趟的走线和刹车。原有最佳回放可以直接使用。影车不参与碰撞，接近重叠时会淡出。刷新纪录后再出发，影车会换成新成绩。
+主菜单按 **Enter**，从起点手动完赛。再次选择同一车型、赛道和天气时，青蓝色 PB 影车会重现最快那趟的走线和刹车。选回 **Aster GT-07** 即可沿用旧版回放。车库右上角显示所选车辆在当前赛道和天气下的个人最佳。影车不参与碰撞，接近重叠时会淡出。刷新纪录后再出发，影车会换成新成绩。
 
 - **看位置**　小地图用青色菱形标出附近的影车。按住 **V** 可向后看，按 **G** 开关影车与实时差距。
 - **读差距**　米数是同一时刻相隔的赛道里程。秒数是你到达当前位置时比个人最佳多花的时间，负数更快，正数更慢。距离很远或影车已冲线时仍会显示差距。单人救援的 3 秒罚时计入比较。
@@ -74,6 +93,7 @@ macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者�
 
 | 按键 | 功能 | Action |
 | --- | --- | --- |
+| Z | 车库选车，C 换角度，J 试色，Esc 取消 | Garage, Left / Right to select, C for view, J for paint, Enter to confirm |
 | ← → 或 A / D | 主菜单切换赛道 | Select course from the main menu |
 | 8 → Tab → Enter | 八车赛，发车前 Tab 换难度，左右换阵容 | Eight-car grid, Tab selects Normal or Hard, Left / Right shuffles the grid |
 | Tab | 八车比赛中展开或收起排名，主菜单进入观景 | Live standings in a race, scenic practice from the menu |
@@ -88,19 +108,21 @@ macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发行者�
 | B / Y | 在主菜单回放上次驾驶 / 个人最佳 | Last run / best run from the menu |
 | Esc / Backspace / F1 | 暂停 / 重来 / 帮助 | Pause / restart / help |
 
-键盘保留了 v1.1.0 的转向调校，松开再按和反向修正时响应更快，湿地仍会侧滑。两张图按各自天气独立存储成绩与回放，雾岭峠沿用原有存档。单人手动从起点完赛才会刷新纪录。八车赛、双车赛、分段练习、自动驾驶、接管和中途更改天气都不计入个人最佳。
+键盘保留了 v1.1.0 的转向调校，松开再按和反向修正时响应更快，湿地仍会侧滑。每个车型、赛道和天气组合单独保存最佳成绩及上次回放。车漆不影响纪录。单人手动从起点完赛才会刷新纪录。八车赛、双车赛、分段练习、自动驾驶、接管和中途更改天气都不计入个人最佳。
 
 ### English quick start
 
-[Download for Windows x64](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip) · [Download for Mac, Apple silicon and Intel](https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-macOS-Universal.zip) · [Release notes and checksums](https://github.com/dushiye/Mistline/releases/tag/v1.4.0)
+[Download for Windows x64](https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-Windows-x64.zip) · [Download for Mac, Apple silicon and Intel](https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-macOS-Universal.zip) · [Release notes and checksums](https://github.com/dushiye/Mistline/releases/tag/v1.5.0)
 
 Extract the entire ZIP to a new folder, keep all files together and launch **Mistline.exe** or **Mistline.app**. Play offline on Windows 10/11 x64 with Direct3D 11 or macOS 12+ with Metal. The interface is in Chinese. Both downloads include a bilingual guide. The Mac app is locally signed but has no Apple notarization. The Windows build is unsigned.
+
+Press **Z** to open the garage. Use **Left / Right** to preview the cars, **C** for another angle and **J** for paint. **Enter** confirms your choice and **Esc** cancels. Pick the original **Aster GT-07** for your previous records, the nimble front-wheel-drive **Finch S** for hairpins, the all-wheel-drive **Ridge R4** for wet gravel or the seven-speed rear-wheel-drive **Velox V8** for fast straights.
 
 Choose the 10.031 km Bayanbulak gravel stage or the 5.903 km Wuling forest road with **Left / Right**. Press **8** to race seven AI drivers. Press **Tab** before the start to select Normal or Hard. Hard packs all seven faster rivals closer together. Switch grids with **Left / Right**, select weather with **N**, then press **Enter** to start from eighth. **Tab** shows the standings. Going over the cliff ends that driver's race. The remaining cars finish in accelerated simulation. Results show all eight drivers, including any retirements.
 
 From the main menu press **Enter** for a time trial, **X** for an AI duel or **F** for a cinematic drive. Select Bayanbulak and press **Tab → Enter** to practise the cliff section. **R** recovers your car in practice, time trials and duels. Eight-car races leave your solo records and replays intact.
 
-Complete a manual time trial from the line. Your quickest run for the same stage and weather returns as a cyan ghost. **G** toggles the ghost and the live gaps. Metres show distance along the road at the same moment. Seconds compare arrival times at your current position. Negative means faster. The ghost cannot hit you and fades as you overlap. Hold **V** to look back.
+Complete a manual time trial from the line. Your quickest run for the same car, stage and weather returns as a cyan ghost. **G** toggles the ghost and the live gaps. Metres show distance along the road at the same moment. Seconds compare arrival times at your current position. Negative means faster. The ghost cannot hit you and fades as you overlap. Hold **V** to look back.
 
 ### 开发与署名
 

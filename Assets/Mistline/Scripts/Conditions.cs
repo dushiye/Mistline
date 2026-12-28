@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Mistline
 {
-    public enum GamePhase { Loading, Start, Countdown, Drive, Pause, Photo, Finish, Playback, Lookout, DuelEntry, FieldEntry }
+    public enum GamePhase { Loading, Start, Countdown, Drive, Pause, Photo, Finish, Playback, Lookout, DuelEntry, FieldEntry, Garage }
     public sealed class Conditions
     {
         public static readonly string[] Id = {"rain","mist","dry"};
@@ -30,7 +30,15 @@ namespace Mistline
                 #endif
             }
         }
-        public string SaveFolder => Path.Combine(SaveRoot,"Times",Id[Index]);
-        public string ForCourse(bool bayan) => bayan?Path.Combine(SaveRoot,"Times","bayan",Id[Index]):SaveFolder;
+        public string ForVehicle(bool bayan,VehicleSpec spec,string root)
+        {
+            if(string.IsNullOrEmpty(root))return null;
+            // Keep both legacy paths byte-for-byte. A new car can never replace
+            // the original replay, even on the same stage in the same weather.
+            string times=Path.Combine(root,"Times");
+            if(spec==VehicleSpec.Aster)
+                return bayan?Path.Combine(times,"bayan",Id[Index]):Path.Combine(times,Id[Index]);
+            return Path.Combine(times,"cars",spec.Id,bayan?"bayan":"wuling",Id[Index]);
+        }
     }
 }

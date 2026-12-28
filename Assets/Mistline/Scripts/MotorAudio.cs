@@ -26,6 +26,7 @@ namespace Mistline
         readonly AudioSource[] voices = new AudioSource[6];
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
         GameObject rig;
+        public VehicleSpec Profile {get;set;}=VehicleSpec.Aster;
         public bool Gravel {get;set;}
         AudioSource rill,wiper;
         float cabinDamping;
@@ -186,7 +187,7 @@ namespace Mistline
 
         public void Replay(GhostFrame key, int gear, float gas, float rain01, bool paused, float dt)
         {
-            Frame(false, key.speed, key.falling ? 1080 : Drive.RpmAt(key.speed,gear), gear, 0, false,
+            Frame(false, key.speed, key.falling ? 1080 : Profile.RpmAt(key.speed,gear), gear, 0, false,
                   0, 0, key.lateral, key.steerDegrees, gas, rain01, paused, dt, key.falling);
         }
 
@@ -255,7 +256,7 @@ namespace Mistline
             for (int i = 0; i < RpmBands.Length; i++)
             {
                 float level = i == j ? left : i == j + 1 ? right : 0f;
-                Mix(i, level * gain, rev / RpmBands[i]);
+                Mix(i, level * gain, rev / RpmBands[i] * (float)Profile.EngineTone);
             }
             Mix(6, start * pressure * (.034f + .098f * high), .65f + high * .61f);
             Mix(7, moving * (.055f + .128f * rolling + .11f * grit), .63f + .61f * rolling + .12f * grit);

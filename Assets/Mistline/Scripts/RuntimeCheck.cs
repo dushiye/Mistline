@@ -35,7 +35,8 @@ namespace Mistline
             Application.logMessageReceived+=Log;
             string scouting=MistlineGame.Cli("-mistlineScout");
             string timing=MistlineGame.Cli("-mistlineProfile");
-            var job=!String.IsNullOrEmpty(MistlineGame.Cli("-mistlinePace"))?CheckPace():
+            var job=!String.IsNullOrEmpty(MistlineGame.Cli("-mistlineGarage"))?CheckGarage():
+                !String.IsNullOrEmpty(MistlineGame.Cli("-mistlinePace"))?CheckPace():
                 !String.IsNullOrEmpty(MistlineGame.Cli("-mistlineField"))?CheckField():
                 MistlineGame.Cli("-mistlineDuel")=="1"?CheckDuel():
                 MistlineGame.Cli("-mistlineSustain")=="1"?Endurance():
@@ -178,9 +179,9 @@ namespace Mistline
         {
             double angle=Math.Atan2(Vector3.Dot(d.Velocity,d.Road.right),Math.Max(1,Vector3.Dot(d.Velocity,d.Road.forward)));
             double k=stage.At(d.Distance+3f).curvature-.235*angle-.02*d.Lateral;
-            double limit=Math.PI/180*(.7+31/(1+Math.Pow(Math.Abs(d.Speed)/9,1.55)));
+            double limit=d.Spec.LockAt(Math.Abs(d.Speed));
             gas=Mathf.Clamp01(((stage.IsBayan?10.4f:12f)-d.Speed)*.5f);
-            stop=0;steer=(float)(Math.Atan(2.883*k)/limit);
+            stop=0;steer=(float)(Math.Atan(d.Spec.Wheelbase*k)/limit);
         }
         void Capture(string name,bool photo=false,int width=2560)
         {

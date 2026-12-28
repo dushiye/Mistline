@@ -141,6 +141,7 @@ namespace Mistline
                     switch(game.Phase)
                     {
                         case GamePhase.Start:Start();break;
+                        case GamePhase.Garage:Garage();break;
                         case GamePhase.DuelEntry:DuelEntry();break;
                         case GamePhase.FieldEntry:FieldEntry();break;
                         case GamePhase.Pause:Paused();break;
@@ -239,7 +240,7 @@ namespace Mistline
             Badge(margin+309,baseY,41,"ESC");
             Glyph(margin+362,baseY-2,116,29,"退出",16,Fog);
             if(Click(new Rect(margin+306,baseY-8,119,44)))game.Exit();
-            Glyph(w-460,h-127,384,34,"ASTER   GT-07",25,White,Figure,R,true);
+            GarageEntry();
             Badge(w-290,h-77,28,"J");
             Glyph(w-251,h-80,91,33,CarVisual.Colours[game.PaintIndex],17,White,UI,L,true);
             for(int i=0;i<CarVisual.Finishes.Length;i++)
@@ -258,7 +259,7 @@ namespace Mistline
             Flag(x,62);
             Glyph(x,y-27,592,140,"DUEL",137,White,Figure);
             Glyph(x+3,y+111,343,49,"双车对决",39,White);
-            Glyph(x+4,y+171,460,35,"07    /    ASTER  GT     VS     12    /    ASTER  GT",20,Orange,Label,L,true);
+            Glyph(x+4,y+171,460,35,"07    /    "+game.Vehicle.Name+"     VS     12    /    ASTER GT-12",20,Orange,Label,L,true);
             Glyph(x+4,y+210,459,33,"你在右侧发车。先冲过终点线就获胜。",19,White,UI,L,true);
             Glyph(x+4,y+268,160,36,"对手难度",21,Fog);
             Badge(x+175,y+273,35,"←");
@@ -315,7 +316,7 @@ namespace Mistline
             RectFill(0,0,440,250,A(Ink,.47f),corner);
             RectFill(0,0,390,182,A(Ink,.32f),corner);
             Glyph(x,y-1,125,28,game.Bayan?"STAGE  08":"STAGE  07",21,Orange,Label,L,true);
-            Glyph(x+106,y,274,27,game.CourseName+"     /     "+game.Weather.Label,16,White,UI,L,true);
+            Glyph(x+106,y,306,27,game.CourseName+"   /   "+game.Weather.Label+"   /   "+game.Vehicle.Name,16,White,UI,L,true);
             Glyph(x-2,y+21,385,61,TimeText(timer),53,White,Figure,L,true);
             RectFill(x,y+90,231,4,A(White,.28f));
             RectFill(x,y+90,231*Mathf.Clamp01(dist/game.Route.Length),4,Orange);
@@ -455,7 +456,7 @@ namespace Mistline
             float right=w-57,bottom=h-47;
             RectFill(w,h,-525,-273,A(Ink,.655f),corner);
             int shown=Mathf.RoundToInt(Mathf.Abs(speed)*3.6f);
-            float rpm=game.IsPlayback?Mathf.Clamp01(Drive.RpmAt(speed,game.ReplayGear)/7500f):Mathf.Clamp01(game.Car.Rpm/7500f);
+            float rpm=game.IsPlayback?Mathf.Clamp01(game.Vehicle.RpmAt(speed,game.ReplayGear)/(game.Vehicle.Redline+80f)):Mathf.Clamp01(game.Car.Rpm/(game.Vehicle.Redline+80f));
             int ratio=game.IsPlayback?game.ReplayGear:game.Car.Gear;
             var gear=ratio<0?"R":ratio.ToString();
             Glyph(right-322,bottom-165,239,139,shown.ToString(),133,White,Figure,R,true);
@@ -542,6 +543,7 @@ namespace Mistline
             float x=w*.063f,y=h*.19f;
             Flag(x,56);
             var car=game.Car;
+            Glyph(x+5,y-71,522,34,game.Vehicle.Name+"     /     "+game.Vehicle.DriveType,22,Fog,Label,L,true);
             if(game.Versus)
             {
                 var rival=game.Match.Rival;
@@ -615,7 +617,7 @@ namespace Mistline
                 Glyph(a+145,b,316,49,list[k,1],19,White);
             }
             Glyph(x,y+554,1100,34,"8  八车竞速      X  双车对决      Tab  观景      J  车漆      F  跟拍      B  上次回放      Y  最快回放      ←  →  跳转",17,Fog);
-            Glyph(x,y+595,1100,32,"八车赛按 Tab 切换难度，起跑后按 Tab 看排名。坠崖立即退赛。练习、换天气、自动试跑和接管不计个人最佳。",17,Fog);
+            Glyph(x,y+595,1100,32,"主菜单按 Z 选车。八车赛按 Tab 切难度，起跑后按 Tab 看排名。坠崖退赛。练习、中途换天气和自动试跑不计最佳。",17,Fog);
             Item(x,y+642,245,"F1","返回",game.Help,true);
         }
         public void Release()

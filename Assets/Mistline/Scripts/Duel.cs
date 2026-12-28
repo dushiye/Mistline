@@ -129,7 +129,7 @@ namespace Mistline
             bool dynamic=pairMotion>0;
             if (!dynamic && Abs(u)<4.5 && Abs(lateral)>1.5)
             {
-                double reach=.21+.825*Abs(Cos(yaw))+2.09*Abs(Sin(yaw))+2.3*Abs(Road.curvature);
+                double reach=Reach(Cos(yaw),Sin(yaw));
                 dynamic=Abs(lateral)+reach>Road.halfWidth+Guard-.06;
             }
             Tick(Sat(p.gas),Sat(p.brake),Clip(p.steer,-1,1),p.handbrake,wetness,false,dynamic,keyboard);
@@ -194,14 +194,14 @@ namespace Mistline
                 if (Abs(gap)<6.4 && Abs(relative)>.38) side=Sign(relative);
                 else if (gap>7.5 && Abs(projected)>.48) side=-Sign(projected);
                 else if (gap < -8 && Abs(me.lateral)>.48) side=Sign(me.lateral);
-                double otherWidth=Abs(sn)*HalfLength+Abs(cs)*HalfWidth;
+                double otherWidth=Abs(sn)*other.Spec.HalfLength+Abs(cs)*other.Spec.HalfWidth;
                 double safe=Min(me.Road.halfWidth-(otherWidth>1.8?.66:1.01),3.55);
                 double goal=side*Clip(side*projected+otherWidth+1.60,1.43,safe);
                 if (gap>3.7 && gap<warning)
                 {
                     // Brake while the passing lane is occupied. At walking speed
                     // leave enough torque to steer around a stopped car.
-                    double width=Abs(Sin(me.yaw))*HalfLength+Abs(Cos(me.yaw))*HalfWidth;
+                    double width=Abs(Sin(me.yaw))*me.Spec.HalfLength+Abs(Cos(me.yaw))*me.Spec.HalfWidth;
                     double space=side*(me.lateral-projected)-otherWidth-width;
                     double free=Smooth((space-.04)/.42);
                     double braking=Max(0,gap-6.5);
@@ -240,8 +240,8 @@ namespace Mistline
                 if(racing)beta=Clip(beta,-.047,.047);
                 double needed=k-2.35*(me.yaw+beta)/look-2*(me.lateral-lane)/(look*look);
                 needed+=(racing?.58:.20)*(k-me.rate/Max(speed,3));
-                double steerLock=(.7+31/(1+Pow(Abs(me.u)/9,1.55)))*PI/180;
-                double steer=Clip(Atan(Wheelbase*needed)*(1+speed*speed*.00052)/steerLock,-1,1);
+                double steerLock=me.Spec.LockAt(Abs(me.u));
+                double steer=Clip(Atan(me.Spec.Wheelbase*needed)*(1+speed*speed*.00052)/steerLock,-1,1);
 
                 // A shunt can leave a car pointing at the wall. Back away using
                 // the actual transmission, then drive out at full steering lock.
@@ -272,6 +272,7 @@ namespace Mistline
                     return new Pedals(speed<4?.60:0,speed>5?.86:0,-Sign(me.yaw));
 
                 double mu=me.stage.IsBayan?me.stage.Grip((float)wetness):1.15-.36*wetness;
+                mu*=me.Spec.Tyres(wetness,me.stage.IsBayan);
                 double sq=44*44;
                 RoadPoint[] points=me.stage.Points;
                 int start=Max(0,(int)((me.station-me.stage.FirstStation)*(points.Length-1)/
@@ -286,15 +287,15 @@ namespace Mistline
                 }
                 double desired=Min(limit,Sqrt(sq)*pace);
                 if (Abs(me.yaw)>.42) desired=Min(desired,9);
-                double accel=(desired-speed)*2.4+me.Road.forward.y*9.81+.00046*speed*speed+.16;
-                double gas=Min(maxGas,Sat(accel/Max(.1,Min(7.9,176/Max(1,speed)))));
-                return new Pedals(gas,Sat(-accel/(9.5*mu)),steer);
+                double accel=(desired-speed)*2.4+me.Road.forward.y*9.81+me.Spec.AirDrag*speed*speed+.16;
+                double gas=Min(maxGas,Sat(accel/Max(.1,me.Spec.DriveForce(speed,me.Gear))));
+                return new Pedals(me.PilotThrottle(gas,speed,mu),Sat(-accel/(9.5*mu)),steer);
             }
         }
 
         // Horizontal oriented rectangles. Solve in the world plane so that
         // different track tangents on either side of a hairpin stay consistent.
-        const double HalfLength=2.305, HalfWidth=1.035, InvInertia=.59;
+        const double InvInertia=.59;
         readonly struct Flat
         {
             internal readonly double x,z;
@@ -310,15 +311,17 @@ namespace Mistline
         readonly struct Body
         {
             internal readonly Flat p,f,r;
+            internal readonly double halfLength,halfWidth;
             internal Body(Drive d)
             {
+                halfLength=d.Spec.HalfLength;halfWidth=d.Spec.HalfWidth;
                 var pos=d.Road.Offset((float)d.lateral);
                 p=new Flat(pos.x,pos.z);
                 double heading=Atan2(d.Road.forward.x,d.Road.forward.z)+d.yaw;
                 f=new Flat(Sin(heading),Cos(heading));
                 r=f.Right;
             }
-            internal double Extent(Flat axis)=>HalfLength*Abs(f.Dot(axis))+HalfWidth*Abs(r.Dot(axis));
+            internal double Extent(Flat axis)=>halfLength*Abs(f.Dot(axis))+halfWidth*Abs(r.Dot(axis));
             internal Flat Velocity(Drive d,Flat arm)=>f*d.u+r*d.v+arm.Right*d.rate;
         }
 
@@ -346,11 +349,17 @@ namespace Mistline
 
         void Impulse(Body body,Flat arm,Flat impulse)
         {
-            u+=impulse.Dot(body.f);
-            v+=impulse.Dot(body.r);
-            rate=Clip(rate+InvInertia*arm.Arm(impulse),-3.8,3.8);
+            double inv=Spec.MassRatio;
+            u+=inv*impulse.Dot(body.f);
+            v+=inv*impulse.Dot(body.r);
+            rate=Clip(rate+inv*Spec.Yaw*arm.Arm(impulse),-3.8,3.8);
         }
 
+        static double EffectiveMass(Drive a,Drive b,double x,double y)
+        {
+            if(a.Stock && b.Stock)return 2+InvInertia*(x*x+y*y);
+            return a.Spec.MassRatio*(1+a.Spec.Yaw*x*x)+b.Spec.MassRatio*(1+b.Spec.Yaw*y*y);
+        }
         static void Exchange(Drive a,Drive b,Body A,Body B,Flat n,double wetness)
         {
             Flat gap=B.p-A.p,t=n.Right;
@@ -363,9 +372,11 @@ namespace Mistline
             if(closing<=0)return;
             double an=armA.Arm(n),bn=armB.Arm(n);
             double at=armA.Arm(t),bt=armB.Arm(t);
-            double push=1.16*closing/(2+InvInertia*(an*an+bn*bn));
+            // Inverse masses are expressed in units of one stock car. Retain
+            // the original arithmetic order for a stock versus stock contact.
+            double push=1.16*closing/EffectiveMass(a,b,an,bn);
             double friction=(.31-.11*wetness)*push;
-            double drag=Clip(-relative.Dot(t)/(2+InvInertia*(at*at+bt*bt)),-friction,friction);
+            double drag=Clip(-relative.Dot(t)/EffectiveMass(a,b,at,bt),-friction,friction);
             Flat impulse=n*push+t*drag;
             a.Impulse(A,armA,impulse*(-1));
             b.Impulse(B,armB,impulse);
@@ -400,9 +411,9 @@ namespace Mistline
                 if(!Overlaps(a,b,out var bodyA,out var bodyB,out var normal,out double depth))break;
                 if(i==0)Exchange(a,b,bodyA,bodyB,normal,wetness);
                 collided=true;
-                Flat push=normal*(depth*.5+.001);
-                a.Displace(push*(-1));
-                b.Displace(push);
+                double share=(double)b.Spec.Mass/(a.Spec.Mass+b.Spec.Mass);
+                a.Displace(normal*(-(depth*share+.001)));
+                b.Displace(normal*(depth*(1-share)+.001));
                 if(a.Falling||b.Falling)break;
             }
             return collided;

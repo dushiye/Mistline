@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Mistline
 {
-    /// <summary>Two stages, three weather presets. Each pairing owns its own time and replay files.</summary>
+    /// <summary>Each combination of vehicle, stage and weather owns its time and replay files.</summary>
     [DisallowMultipleComponent,DefaultExecutionOrder(-50)]
     public sealed partial class MistlineGame : MonoBehaviour
     {
@@ -60,7 +60,7 @@ namespace Mistline
         public int TreeCount => forest==null ? 0:forest.PlacedInstances;
 
         GamePhase resume=GamePhase.Drive,photoFrom=GamePhase.Drive;
-        readonly RunBook[] times=new RunBook[6];
+        readonly RunBook[] times=new RunBook[VehicleSpec.Count*6];
         readonly int[] presets={0,2};
         Cascade falls;
         int lastRescue, lastRock;
@@ -81,7 +81,7 @@ namespace Mistline
         int latestHit;
         public bool Stats=>showStats;
         public float SinceGo=>Time.unscaledTime-raceSince;
-        public bool UsePointer => KeysShown || Phase==GamePhase.Start || Phase==GamePhase.Finish || Phase==GamePhase.Pause||RaceEntry;
+        public bool UsePointer => KeysShown || Phase==GamePhase.Start || Phase==GamePhase.Garage || Phase==GamePhase.Finish || Phase==GamePhase.Pause||RaceEntry;
         public static string Cli(string flag)
         {
             string[] args=Environment.GetCommandLineArgs();
@@ -108,6 +108,12 @@ namespace Mistline
             View.clearFlags=CameraClearFlags.SolidColor;
             View.backgroundColor=new Color(.035f,.054f,.063f);
             hud=new MistlineHUD(this);
+            // Only the dedicated garage test writes records, always to a fresh
+            // directory beneath the capture folder. Other checks stay in memory.
+            if(!IsTesting)RecordRoot=Conditions.SaveRoot;
+            else if(Cli("-mistlineGarage")=="full")
+                RecordRoot=Path.Combine(TestFolder,"records-"+Guid.NewGuid().ToString("N"));
+            ReadGarage();
             Quality=IsTesting?1:Mathf.Clamp(PlayerPrefs.GetInt("mistline.quality",1),0,2);
             DuelLevel=IsTesting?1:Mathf.Clamp(PlayerPrefs.GetInt("mistline.duel",1),0,2);
             HardField=!IsTesting && PlayerPrefs.GetInt(FieldDifficultyKey,0)==1;
@@ -181,7 +187,7 @@ namespace Mistline
         IEnumerator Prepare()
         {
             Route=Stage.Load(Bayan);
-            Car=new Drive(Route,Book());
+            Car=new Drive(Route,Book(),Vehicle);
             LoadProgress=.13f;
             yield return null;
             mountain=new Mountain(transform,Route);
@@ -205,21 +211,22 @@ namespace Mistline
             yield return null;
             if(!model)
             {
-            model=new GameObject("Aster GT-07"){layer=Mountain.CarLayer}.transform;
-            model.SetParent(transform,false);
-            visual=model.gameObject.AddComponent<CarVisual>();
-            visual.Build();
-            PaintIndex=IsTesting?0:Mathf.Clamp(PlayerPrefs.GetInt("mistline.finish",0),0,CarVisual.Finishes.Length-1);
-            visual.Finish(PaintIndex);
-            ghost=new PaceCar(model,transform);
-            wake=new GameObject("Tyre spray").AddComponent<TyreWake>();
-            wake.transform.SetParent(transform,false);
-            wake.Build();
-            motor=gameObject.AddComponent<MotorAudio>();
-            motor.Build();
-            motor.Mute(SoundOff);
-            Lens=View.gameObject.AddComponent<MistLens>();
-            Lens.Build(forest);
+                model=new GameObject(Vehicle.Name){layer=Mountain.CarLayer}.transform;
+                model.SetParent(transform,false);
+                visual=model.gameObject.AddComponent<CarVisual>();
+                visual.Build();
+                visual.Configure(Vehicle);
+                visual.Finish(PaintIndex);
+                ghost=new PaceCar(model,transform);
+                wake=new GameObject("Tyre spray").AddComponent<TyreWake>();
+                wake.transform.SetParent(transform,false);
+                wake.Build();
+                motor=gameObject.AddComponent<MotorAudio>();
+                motor.Profile=Vehicle;
+                motor.Build();
+                motor.Mute(SoundOff);
+                Lens=View.gameObject.AddComponent<MistLens>();
+                Lens.Build(forest);
             }
             Lens.AttachWorld(forest,mountain.Grass,Bayan);
             motor.Gravel=Bayan;
@@ -230,10 +237,12 @@ namespace Mistline
             Debug.Log($"Mistline / {Route.Length:F2}m / {Route.Turns.Length} turns / {mountain.TriangleCount} baked triangles / {TreeCount} forest instances / {SystemInfo.graphicsDeviceName}");
             yield return null;
         }
-        RunBook Book()
+        internal string RecordRoot {get;private set;}
+        RunBook Book()=>Book(Vehicle);
+        RunBook Book(VehicleSpec spec)
         {
-            int i=Weather.Index+(Bayan?3:0);
-            if(times[i]==null)times[i]=new RunBook(Route,IsTesting?null:Weather.ForCourse(Bayan));
+            int i=spec.Index*6+Weather.Index+(Bayan?3:0);
+            if(times[i]==null)times[i]=new RunBook(Route,Weather.ForVehicle(Bayan,spec,RecordRoot));
             return times[i];
         }
         public void Home()
@@ -337,7 +346,7 @@ namespace Mistline
         {
             PaintIndex=(PaintIndex+1)%CarVisual.Finishes.Length;
             visual.Finish(PaintIndex);
-            if(!IsTesting)PlayerPrefs.SetInt("mistline.finish",PaintIndex);
+            RememberPaint();
             Notify("车漆   /   "+CarVisual.Colours[PaintIndex]);
         }
         public void Sound()
@@ -385,7 +394,7 @@ namespace Mistline
             GhostFrame q;
             bool ok=lastLap ? Car.Book.TryLastGhost(PlaybackTime,out q) : Car.Book.TryGhost(PlaybackTime,out q);
             if(!ok||PlaybackTime>PlaybackTotal+.7f){Home();return;}
-            ReplayGear=Drive.GearAt(q.speed,ReplayGear);
+            ReplayGear=Vehicle.GearAt(q.speed,ReplayGear);
             float accel=dt>0 ? (Mathf.Abs(q.speed)-Mathf.Abs(PlaySample.speed))/dt : 0;
             throttle=Mathf.Clamp01(.21f+.13f*accel-q.brake01)*Mathf.Clamp01(Mathf.Abs(q.speed)*.6f);
             PlaySample=q;
@@ -441,6 +450,7 @@ namespace Mistline
         void Controls()
         {
             bool cancel=Down(KeyCode.Escape);
+            if(Phase==GamePhase.Garage){GarageKeys(cancel);return;}
             if(Down(KeyCode.F1)){Help();return;}
             if(KeysShown){if(Enter||cancel)KeysShown=false;return;}
             if(Down(KeyCode.F12)||Down(KeyCode.K))SavePhoto();
@@ -494,6 +504,7 @@ namespace Mistline
             if(Phase==GamePhase.Start)
             {
                 if(Down(KeyCode.LeftArrow)||Down(KeyCode.RightArrow)||Down(KeyCode.A)||Down(KeyCode.D)||Down(KeyCode.JoystickButton4)||Down(KeyCode.JoystickButton5))ChangeStage();
+                else if(Down(KeyCode.Z)||Down(KeyCode.JoystickButton2))OpenGarage();
                 else if(Enter||Down(KeyCode.JoystickButton0))Begin(false);
                 else if(Down(KeyCode.X))ChooseDuel();
                 else if(Down(KeyCode.Alpha8)||Down(KeyCode.Keypad8)||Down(KeyCode.JoystickButton6))ChooseField();
@@ -729,7 +740,7 @@ namespace Mistline
             float steer=playback?PlaySample.steerDegrees:Car.SteerDegrees;
             bool frozen=Phase==GamePhase.Pause||Phase==GamePhase.Photo;
             bool rolling=Phase==GamePhase.Drive||Phase==GamePhase.Playback;
-            if(Phase==GamePhase.Start||RaceEntry){brake=.19f;speed=0;}
+            if(Phase==GamePhase.Start||Phase==GamePhase.Garage||RaceEntry){brake=.19f;speed=0;}
             bool runoff=Phase==GamePhase.Finish||Phase==GamePhase.Photo&&photoFrom==GamePhase.Finish;
             if(runoff)
             {
@@ -743,7 +754,7 @@ namespace Mistline
             }
             bool landscape=Phase==GamePhase.Lookout||(Phase==GamePhase.Photo&&photoFrom==GamePhase.Lookout);
             var site=CurrentSite;
-            bool showroom=Bayan&&(Phase==GamePhase.Start||Phase==GamePhase.Photo&&photoFrom==GamePhase.Start);
+            bool showroom=Bayan&&(Phase==GamePhase.Start||Phase==GamePhase.Garage||Phase==GamePhase.Photo&&photoFrom==GamePhase.Start);
             if(showroom)
             {
                 road=Route.At(3264);
@@ -767,6 +778,7 @@ namespace Mistline
             else if(phasePreview)Lookouts.Frame(Rig,road,TestView);
             else if(Phase==GamePhase.Lookout)Lookouts.Frame(Rig,road,site.view,Touring?Mathf.Sin(TourTime*.294f):0f);
             else if(Phase==GamePhase.Start)Rig.Menu(model,Clock);
+            else if(Phase==GamePhase.Garage)GarageCamera();
             else if(Phase==GamePhase.DuelEntry)GridCamera();
             else if(Phase==GamePhase.FieldEntry)FieldCamera();
             else if(Phase==GamePhase.Photo)Rig.Photo(model,road,dt,IsTesting);
@@ -806,7 +818,7 @@ namespace Mistline
             RoadPoint canopy=Route.At(focus);
             float roof=!Bayan&&Mathf.Abs(offset)<canopy.halfWidth+1.42f&&eye.y<canopy.pos.y+5.4f?
                 CameraRig.Shelter(focus):0f;
-            float phase=visual.SetCabin(Rig.Inside,steer,speed,dialGear,playback?Drive.RpmAt(speed,dialGear):Car.Rpm,
+            float phase=visual.SetCabin(Rig.Inside,steer,speed,dialGear,playback?Vehicle.RpmAt(speed,dialGear):Car.Rpm,
                 Weather.Rain,Clock,Lens.Droplets?Weather.Rain*(1-roof*.965f):0);
             Lens.IsAirborne=airborne;
             Lens.Frame(position,model.forward,airborne?model.up:road.up,brake,speed,Weather.Wet,Weather.Rain,Weather.Rain*(1-roof),Clock);

@@ -2,6 +2,8 @@ Shader "Mistline/CarSurface"
 {
     Properties
     {
+        _BodyKit ("Player body", Float)=0
+        _Wheel ("Wheel", Float)=0
         _Pigment ("Paint replacement", Vector)=(0,0,0,0)
         _TeamStripe ("Competition stripe", Vector)=(0,0,0,0)
         _RaceDigits ("Registration masks", Vector)=(0,0,0,0)
@@ -33,6 +35,7 @@ Shader "Mistline/CarSurface"
 
             half _Brake;
             half4 _Pigment;
+            half _BodyKit, _Wheel;
             struct Attributes
             {
                 float4 vertex : POSITION;
@@ -199,6 +202,47 @@ Shader "Mistline/CarSurface"
                 half enamel = painted * smoothstep(.043h,.126h,albedo.r-albedo.g);
                 half baseValue = clamp(albedo.r*1.69h,.12h,1.22h);
                 albedo=lerp(albedo,_Pigment.rgb*baseValue,_Pigment.w*enamel);
+                #if !defined(ASTER_RIVAL)
+                if(_BodyKit>.5h)
+                {
+                    // Pinstripes and painted wheels are evaluated on the new
+                    // local surfaces, without a texture atlas for each model.
+                    float3 p=i.localPos;
+                    if(_Wheel>.5h)
+                    {
+                        if(metal>.40h && length(p.yz)<.317 && abs(p.x)<.21)
+                        {
+                            half3 rim=_BodyKit<1.5h ? half3(.085,.10,.12) :
+                                _BodyKit<2.5h ? half3(.83,.84,.79) : half3(.45,.245,.095);
+                            albedo=lerp(albedo,rim,.79h);
+                        }
+                    }
+                    else if(enamel>.5h)
+                    {
+                        float x=abs(p.x);
+                        if(_BodyKit<1.5h)
+                        {
+                            if(p.y>1.18 || (p.y<.33 && x>.82))albedo=half3(.019,.023,.026);
+                            if(p.y>.77 && p.z>1.13 && abs(p.x-.31)<.045)albedo=half3(.014,.021,.028);
+                        }
+                        else if(_BodyKit<2.5h)
+                        {
+                            float ribbon=p.z+.86*p.y-.16*x;
+                            if(x>.83 && abs(ribbon-.58)<.456)albedo=half3(.86,.90,.89);
+                            if(x>.83 && abs(ribbon-.045)<.049)albedo=half3(1.,.20,.026);
+                            if(p.z>1.13 && p.y>.76 && x<.325)albedo=half3(.024,.038,.051);
+                            if(p.z>1.12 && p.y>.76 && abs(x-.352)<.023)albedo=half3(.92,.91,.85);
+                            if(p.y>1.20)albedo=half3(.82,.87,.86);
+                        }
+                        else
+                        {
+                            if(x<.147 && p.y>.63)albedo=half3(.022,.027,.031);
+                            if(abs(x-.178)<.013 && p.y>.63)albedo=half3(.65,.36,.125);
+                            if(p.y>1.052 && p.z<.22)albedo=half3(.021,.032,.041);
+                        }
+                    }
+                }
+                #endif
                 #if defined(ASTER_RIVAL)
                 half registration = rivalFinish(i.localPos,enamel,baseValue,albedo);
                 #endif

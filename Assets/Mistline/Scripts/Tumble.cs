@@ -14,12 +14,43 @@ namespace Mistline
             public V3 centre,velocity,angularMomentum,right,up,front;
             public double time, sinceImpact;
             public V3 Axis(V3 p)=>right*p.x+up*p.y+front*p.z;
-            // Inverse moments per kilogram for the long, low GT, in local coordinates.
-            public V3 Spin(V3 l)=>right*(V3.Dot(right,l)*.61f)+up*(V3.Dot(up,l)*.53f)+front*(V3.Dot(front,l)*2.27f);
+            public readonly V3[] hull;
+            public readonly float height;
+            readonly float pitch=.61f,yaw=.53f,roll=2.27f,drag=.00053f;
+            public BodyFlight(VehicleSpec spec)
+            {
+                height=CentreHeight;
+                hull=Hull;
+                if(spec==VehicleSpec.Aster)return;
+                // Resize the contact hull once on release. Preserve the original
+                // car's ground plane and use the actual wheel stations and roof.
+                height+=(float)(spec.CentreHeight-VehicleSpec.Aster.CentreHeight);
+                hull=new V3[Hull.Length];
+                double w=spec.HalfWidth,l=spec.HalfLength,h=spec.Roof*.5;
+                double refW=VehicleSpec.Aster.HalfWidth,refL=VehicleSpec.Aster.HalfLength,refH=VehicleSpec.Aster.Roof*.5;
+                for(int i=0;i<hull.Length;i++)
+                {
+                    var p=Hull[i];
+                    p.x*=(float)(w/refW);
+                    p.z=i<2?(float)spec.Front:i<4?-(float)spec.Rear:p.z*(float)(l/refL);
+                    float y=p.y+CentreHeight;
+                    if(i>=12)y+=(float)((h-refH)*(i<14?.3:2));
+                    else if(i>=4)y+=height-CentreHeight;
+                    p.y=y-height;
+                    hull[i]=p;
+                }
+                // Scale the measured inverse inertias by the corresponding
+                // squared spans. Mass cancels in the per-kilogram impulse solver.
+                pitch*=(float)((refH*refH+refL*refL)/(h*h+l*l));
+                yaw*=(float)((refW*refW+refL*refL)/(w*w+l*l));
+                roll*=(float)((refW*refW+refH*refH)/(w*w+h*h));
+                drag*=(float)Math.Sqrt(spec.AirDrag/VehicleSpec.Aster.AirDrag);
+            }
+            public V3 Spin(V3 l)=>right*(V3.Dot(right,l)*pitch)+up*(V3.Dot(up,l)*yaw)+front*(V3.Dot(front,l)*roll);
             public void Advance(float step)
             {
                 velocity.y-=9.81f*step;
-                velocity*=1-.00053f*step*velocity.magnitude;
+                velocity*=1-drag*step*velocity.magnitude;
                 centre+=velocity*step;
                 angularMomentum*=1-.026f*step;
                 V3 angle=Spin(angularMomentum)*step;
@@ -100,14 +131,15 @@ namespace Mistline
             float release=(float)(Sat(outward/5)*(.44+.45*Sat(outward/21)));
             V3 momentum=tippingAxis*(duration*4.86f+release)
                         -front*(release*.43f*Abs(s))+up*(float)(1.89*rate);
-            tumble=new BodyFlight{centre=Position+up*CentreHeight,velocity=Velocity,
+            tumble=new BodyFlight(Spec){velocity=Velocity,
                 angularMomentum=momentum,front=front,right=right,up=up,sinceImpact=1};
+            tumble.centre=Position+up*tumble.height;
             OffRoad=true;WrongWay=false;AppliedThrottle=0;
         }
 
         void PublishFall()
         {
-            Position=tumble.centre-tumble.up*CentreHeight;
+            Position=tumble.centre-tumble.up*tumble.height;
             Velocity=tumble.velocity;
             Rotation=Quaternion.LookRotation(tumble.front,tumble.up);
         }
@@ -131,9 +163,9 @@ namespace Mistline
             {
                 b.Advance((float)H*.5f);
                 if(sample==null)continue;
-                for(int j=0;j<Hull.Length;j++)
+                for(int j=0;j<b.hull.Length;j++)
                 {
-                    var arm=b.Axis(Hull[sub==0?j:Hull.Length-1-j]);
+                    var arm=b.Axis(b.hull[sub==0?j:b.hull.Length-1-j]);
                     var p=b.centre+arm;
                     float penetration=sample(p.x,p.z)-p.y;
                     if(penetration<=0)continue;

@@ -19,20 +19,20 @@ jobs:
   play:
     name: ${{ matrix.course }} / ${{ matrix.event }} on Windows x64
     runs-on: windows-latest
-    timeout-minutes: 100
+    timeout-minutes: 155
     strategy:
       fail-fast: false
       matrix:
         course: [Bayanbulak, Wuling]
-        event: [Normal, Hard, Ghost, Classic]
+        event: [Garage, Normal, Hard, Ghost, Classic]
     steps:
       - name: Verify and unpack the public Windows x64 player
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.4.0/Mistline-1.4.0-Windows-x64.zip'
+          curl.exe -fLsS --retry 3 -o game.zip 'https://github.com/dushiye/Mistline/releases/download/v1.5.0/Mistline-1.5.0-Windows-x64.zip'
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne '887ee4ab2f033020926bdde7eac231669dd50df346c070d6d258dca072914867') { throw 'Unexpected Windows SHA-256' }
+          if ((Get-FileHash game.zip -Algorithm SHA256).Hash -ne '05cfcbec6c89364f83c5b4532cc7e7791ffc8e218cf357627245c27fccc147a3') { throw 'Unexpected Windows SHA-256' }
           Expand-Archive -LiteralPath game.zip -DestinationPath .
           foreach ($file in 'Mistline.exe', 'UnityPlayer.dll', 'Mistline_Data/Managed/Assembly-CSharp.dll', 'Mistline_Data/StreamingAssets/Credits.txt', 'Mistline_Data/data.unity3d', 'MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll', 'Credits.txt', 'START-HERE.txt') {
             if (!(Test-Path "Mistline/$file")) { throw "Missing $file" }
@@ -49,8 +49,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.Drawing
           function Test-Classification([string]$report) {
-            if ($report -notmatch '(?m)^v1\.4\.0 ' -or $report -notmatch 'record isolation, restarts and mode changes passed') {
-              throw 'Missing v1.4.0 eight-car checks'
+            if ($report -notmatch '(?m)^v1\.5\.0 ' -or $report -notmatch 'record isolation, restarts and mode changes passed') {
+              throw 'Missing v1.5.0 eight-car checks'
             }
             $heats = if ($env:COURSE -eq 'Bayanbulak') { 2 } else { 1 }
             $rows = [regex]::Matches($report, '(?m)^P([1-8]) +([0-9]{2}) +grid ([1-8]) +(Finished|Cliff|Stopped) +')
@@ -72,6 +72,34 @@ jobs:
             }
             Write-Host "Validated $heats complete eight-car classification(s)"
           }
+          function Test-Garage([string]$report, [string]$folder) {
+            if ($report -notmatch '(?m)^v1\.5\.0 ' -or
+                $report -notmatch '24 distinct locations, all six legacy paths unchanged' -or
+                $report -notmatch 'Four vehicles, driving, paint, PB, cancellation, playback, weather, duel, grid and stage change passed') {
+              throw 'Incomplete garage check'
+            }
+            $bayan = $env:COURSE -eq 'Bayanbulak'
+            $format = if ($bayan) { 'MLG3' } else { 'MLG2' }
+            $stage = if ($bayan) { 'bayan' } else { 'wuling' }
+            $weather = if ($bayan) { 'dry' } else { 'rain' }
+            $records = @(Get-ChildItem -LiteralPath $folder -Directory -Filter 'records-*')
+            if ($records.Count -ne 1) { throw 'Expected exactly one test record root' }
+            $times = Join-Path $records[0].FullName 'Times'
+            foreach ($car in 'aster','finch','ridge','velox') {
+              if (!$report.Contains("Reload $car $format best + last OK")) { throw "Missing disk readback for $car" }
+              foreach ($view in '0','1','2','selected','road','cockpit','pb','grid') {
+                if (!(Test-Path -LiteralPath "$folder/$car-$view.png")) { throw "Missing view for $car ($view)" }
+              }
+              $path = if ($car -ne 'aster') { "cars/$car/$stage/$weather" } elseif ($bayan) { "bayan/$weather" } else { $weather }
+              $best = (Get-FileHash -LiteralPath "$times/$path/best.mlg" -Algorithm SHA256).Hash
+              $last = (Get-FileHash -LiteralPath "$times/$path/last.mlg" -Algorithm SHA256).Hash
+              if ($best -ne $last) { throw "Single-run archives differ for $car" }
+            }
+            foreach ($frame in 'home','finish','best','duel-entry','grid-entry') {
+              if (!(Test-Path -LiteralPath "$folder/$frame.png")) { throw "Missing $frame screenshot" }
+            }
+            Write-Host "Validated all four cars and eight $format replay files on $stage"
+          }
           function Test-Player([string]$folder, [string]$mode, [int]$minutes = 17) {
             $out = Join-Path $pwd $folder
             New-Item -ItemType Directory -Path $out | Out-Null
@@ -84,11 +112,12 @@ jobs:
             }
             if (Test-Path "$out/player.log") { Get-Content "$out/player.log" | Select-String 'Renderer:|Direct3D|MIST_TEST|Exception|[Ee]rror' }
             if ($game.ExitCode -ne 0) { Get-Content "$out/player.log" -Tail 35; throw "Exit code $($game.ExitCode)" }
-            $report = Get-Content "$out/report.txt" -Raw
+            $report = Get-Content "$out/report.txt" -Raw -Encoding utf8
             if (!$report.TrimEnd().EndsWith('PASS')) { throw "$folder did not pass" }
             if ($folder -eq 'cliff' -and ($report -notmatch 'Cliff at' -or $report -notmatch 'Full input trial')) { throw 'Missing crash or replay checks' }
+            if ($folder -eq 'garage') { Test-Garage $report $out }
             if ($folder -eq 'ghost') {
-              if ($report -notmatch '(?m)^v1\.4\.0 ' -or $report -notmatch 'restart and mode isolation passed' -or
+              if ($report -notmatch '(?m)^v1\.5\.0 ' -or $report -notmatch 'restart and mode isolation passed' -or
                   $report -notmatch '(?m)^Ahead .*delta -1\.200 s' -or $report -notmatch '(?m)^Behind .*delta 1\.400 s' -or
                   $report -notmatch 'improved 1\.200 s') { throw 'Missing personal best comparison' }
               foreach ($shot in '04-rear','05-chase','06-view-4','08-hidden','13-record') {
@@ -124,7 +153,11 @@ jobs:
               } finally { $frame.Dispose() }
             }
           }
-          if ($env:RACE_EVENT -eq 'Ghost') {
+          if ($env:RACE_EVENT -eq 'Garage') {
+            $mode = '-mistlineGarage full'
+            if ($env:COURSE -eq 'Bayanbulak') { $mode += ' -mistlineCourse bayan' }
+            Test-Player 'garage' $mode 147
+          } elseif ($env:RACE_EVENT -eq 'Ghost') {
             $mode = '-mistlinePace race'
             if ($env:COURSE -eq 'Bayanbulak') { $mode += ' -mistlineCourse bayan' }
             Test-Player 'ghost' $mode 93
